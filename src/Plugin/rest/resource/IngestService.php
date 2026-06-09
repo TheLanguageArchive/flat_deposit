@@ -9,6 +9,7 @@ namespace Drupal\flat_deposit\Plugin\rest\resource;
 use Drupal\rest\Plugin\ResourceBase;
 use Drupal\rest\ResourceResponse;
 use Drupal\file\Entity\File;
+use Drupal\flat_deposit\Access\DepositWriteAccessTrait;
 
 /**
  * Provides a Ingest Service resource.
@@ -24,6 +25,8 @@ use Drupal\file\Entity\File;
  */
 class IngestService extends ResourceBase
 {
+    use DepositWriteAccessTrait;
+
     /**
      * Responds to entity GET requests.
      * @return \Drupal\rest\ResourceResponse
@@ -50,7 +53,6 @@ class IngestService extends ResourceBase
 
         // Info from Post request
         $nid = $data['nid'];
-        $loggedin_user = $data['loggedin_user'];
         $test = $data['test'];
 
         // transform parameter test
@@ -58,6 +60,25 @@ class IngestService extends ResourceBase
 
         // load node
         $node = \Drupal::entityTypeManager()->getStorage('node')->load($nid);
+
+        if (!$node) {
+            return new \Drupal\rest\ResourceResponse(['error' => 'Node not found'], 404);
+        }
+
+        // SECURITY: authorise the *authenticated* caller against this node.
+        // The deposit/ingest staging nodes (flat_bundle/flat_collection) are
+        // owned by their depositor, so require ownership or an explicit
+        // flat_permissions write grant on the node (both pass administrators and
+        // the superuser). Never trust an identity supplied in the request body.
+        $current_user = \Drupal::currentUser();
+        if (!$this->accountOwnsNode($node, $current_user)
+            && !$this->accountHasNodeWriteAccess($node, $current_user)) {
+            throw new \Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException('You do not have permission to ingest this node.');
+        }
+
+        // The user that triggered the ingest is the authenticated caller, not a
+        // value taken from the (spoofable) request body.
+        $loggedin_user = $current_user->getAccountName();
 
         // get owner name from node
         $sipOwner = \Drupal::entityTypeManager()->getStorage('user')->load($node->getOwnerId());

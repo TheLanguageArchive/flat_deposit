@@ -7,9 +7,54 @@ use Drupal\node\Entity\NodeType;
 use Drupal\Core\Access\AccessResult;
 use Drupal\node\Entity\Node;
 use Drupal\Core\Session\AccountInterface;
+use Drupal\flat_deposit\Access\DepositWriteAccessTrait;
 
 class BundleController extends ControllerBase
 {
+    use DepositWriteAccessTrait;
+
+    /**
+     * Access check for operations that create/modify an islandora_object
+     * container (Collection or Compound Object).
+     *
+     * Requires the expected model, "use deposit module", AND write access to
+     * the node per the flat_permissions write policy (with hierarchy fallback).
+     */
+    protected function checkContainerWriteAccess(Node $node, AccountInterface $account, string $required_model)
+    {
+        $model = NULL;
+        if ($node->bundle() === 'islandora_object'
+            && !$node->get('field_model')->isEmpty()) {
+            $model = $node->get('field_model')->referencedEntities()[0]->getName();
+        }
+
+        $allowed = $node->bundle() === 'islandora_object'
+            && $model === $required_model
+            && $account->hasPermission('use deposit module')
+            && $this->accountHasNodeWriteAccess($node, $account);
+
+        return AccessResult::allowedIf($allowed)
+            ->addCacheContexts(['user'])
+            ->addCacheTags(['node:' . $node->id(), 'flat_permissions_policy:' . $node->id()]);
+    }
+
+    /**
+     * Access check for metadata operations on a flat_bundle staging node.
+     *
+     * flat_bundle nodes are owned by the depositor who created them, so they
+     * are gated by ownership (administrators always pass) plus "use deposit
+     * module" — never by the generic deposit permission alone.
+     */
+    protected function checkBundleStagingAccess(Node $node, AccountInterface $account)
+    {
+        $allowed = $node->bundle() === 'flat_bundle'
+            && $account->hasPermission('use deposit module')
+            && $this->accountOwnsNode($node, $account);
+
+        return AccessResult::allowedIf($allowed)
+            ->addCacheContexts(['user'])
+            ->addCacheTags(['node:' . $node->id()]);
+    }
 
     public function addBundle()
     {
@@ -78,13 +123,9 @@ class BundleController extends ControllerBase
 
     public function addBundleCheckAccess(Node $node, AccountInterface $account)
     {
-        $node = \Drupal::routeMatch()->getParameter('node');
-        $content_type = $node->bundle();
-        $model = NULL;
-        if ($content_type === 'islandora_object') {
-            $model = $node->get('field_model')->referencedEntities()[0]->getName();
-        }
-        return AccessResult::allowedif($content_type === 'islandora_object' && $model == "Collection" && $account->hasPermission('use deposit module'));
+        // $node is the parent Collection the bundle would be created under;
+        // require write access to that collection.
+        return $this->checkContainerWriteAccess($node, $account, 'Collection');
     }
 
     public function updateBundle()
@@ -93,13 +134,7 @@ class BundleController extends ControllerBase
 
     public function updateBundleCheckAccess(Node $node, AccountInterface $account)
     {
-        $node = \Drupal::routeMatch()->getParameter('node');
-        $content_type = $node->bundle();
-        $model = NULL;
-        if ($content_type === 'islandora_object') {
-            $model = $node->get('field_model')->referencedEntities()[0]->getName();
-        }
-        return AccessResult::allowedif($node->bundle() === 'islandora_object' && $model == "Compound Object" && $account->hasPermission('use deposit module'));
+        return $this->checkContainerWriteAccess($node, $account, 'Compound Object');
     }
 
     public function updateMetadata()
@@ -108,22 +143,16 @@ class BundleController extends ControllerBase
 
     public function enterMetadataCheckAccess(Node $node, AccountInterface $account)
     {
-        return AccessResult::allowedif($node->bundle() === 'flat_bundle' && $account->hasPermission('use deposit module'));
+        return $this->checkBundleStagingAccess($node, $account);
     }
 
     public function editMetadataCheckAccess(Node $node, AccountInterface $account)
     {
-        return AccessResult::allowedif($node->bundle() === 'flat_bundle' && $account->hasPermission('use deposit module'));
+        return $this->checkBundleStagingAccess($node, $account);
     }
 
     public function updateMetadataCheckAccess(Node $node, AccountInterface $account)
     {
-        $node = \Drupal::routeMatch()->getParameter('node');
-        $content_type = $node->bundle();
-        $model = NULL;
-        if ($content_type === 'islandora_object') {
-            $model = $node->get('field_model')->referencedEntities()[0]->getName();
-        }
-        return AccessResult::allowedif($node->bundle() === 'islandora_object' && $model == "Compound Object" && $account->hasPermission('use deposit module'));
+        return $this->checkContainerWriteAccess($node, $account, 'Compound Object');
     }
 }

@@ -24,7 +24,7 @@ class AclHandler
     {
 
         // read out acl info
-        $acl_string = shell_exec("getfacl \"$fName\"");
+        $acl_string = shell_exec("getfacl " . escapeshellarg($fName));
 
         if (empty($acl_string)) {
             return null;
@@ -220,7 +220,7 @@ class AclHandler
             }
         }
 
-        $groups = shell_exec("id -Gn $id");
+        $groups = shell_exec("id -Gn " . escapeshellarg($id));
 
         if (empty($groups)) {
             return false;
@@ -258,7 +258,7 @@ class AclHandler
             }
         }
 
-        $groups = shell_exec("id -Gn $id");
+        $groups = shell_exec("id -Gn " . escapeshellarg($id));
         if (empty($groups)) {
             return false;
         }

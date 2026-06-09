@@ -5,6 +5,7 @@ type: module
 core_version_requirement: ^10 || ^11
 dependencies:
     - drupal:file
+    - flat_permissions
 #   - drupal:imce
 #   - drupal:views
 #   - drupal:feeds

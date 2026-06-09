@@ -9,10 +9,37 @@ use Drupal\Core\Access\AccessResult;
 use Drupal\Core\Session\AccountInterface;
 use Symfony\Component\HttpFoundation\Response;
 use Drupal\search_api\Entity\Index;
+use Drupal\flat_deposit\Access\DepositWriteAccessTrait;
 
 
 class CollectionController extends ControllerBase
 {
+    use DepositWriteAccessTrait;
+
+    /**
+     * Shared access check for collection deposit operations.
+     *
+     * Requires the node to be an islandora_object Collection, the account to
+     * hold "use deposit module", AND the account to have write access to the
+     * node per the flat_permissions write policy (with hierarchy fallback).
+     */
+    protected function checkCollectionWriteAccess(Node $node, AccountInterface $account)
+    {
+        $model = NULL;
+        if ($node->bundle() === 'islandora_object'
+            && !$node->get('field_model')->isEmpty()) {
+            $model = $node->get('field_model')->referencedEntities()[0]->getName();
+        }
+
+        $allowed = $node->bundle() === 'islandora_object'
+            && $model === 'Collection'
+            && $account->hasPermission('use deposit module')
+            && $this->accountHasNodeWriteAccess($node, $account);
+
+        return AccessResult::allowedIf($allowed)
+            ->addCacheContexts(['user'])
+            ->addCacheTags(['node:' . $node->id(), 'flat_permissions_policy:' . $node->id()]);
+    }
 
     public function addCollection()
     {
@@ -80,24 +107,14 @@ class CollectionController extends ControllerBase
 
     public function addCollectionCheckAccess(Node $node, AccountInterface $account)
     {
-        $node = \Drupal::routeMatch()->getParameter('node');
-        $content_type = $node->bundle();
-        $model = NULL;
-        if ($content_type === 'islandora_object') {
-            $model = $node->get('field_model')->referencedEntities()[0]->getName();
-        }
-        return AccessResult::allowedif($node->bundle() === 'islandora_object' && $model == "Collection" && $account->hasPermission('use deposit module'));
+        // For "add collection", $node is the parent collection the new child
+        // would be created under; require write access to that parent.
+        return $this->checkCollectionWriteAccess($node, $account);
     }
 
     public function updateCollectionCheckAccess(Node $node, AccountInterface $account)
     {
-        $node = \Drupal::routeMatch()->getParameter('node');
-        $content_type = $node->bundle();
-        $model = NULL;
-        if ($content_type === 'islandora_object') {
-            $model = $node->get('field_model')->referencedEntities()[0]->getName();
-        }
-        return AccessResult::allowedif($node->bundle() === 'islandora_object' && $model == "Collection" && $account->hasPermission('use deposit module'));
+        return $this->checkCollectionWriteAccess($node, $account);
     }
 
     public function activateCollection()
@@ -119,12 +136,6 @@ class CollectionController extends ControllerBase
 
     public function activateCollectionCheckAccess(Node $node, AccountInterface $account)
     {
-        $node = \Drupal::routeMatch()->getParameter('node');
-        $content_type = $node->bundle();
-        $model = NULL;
-        if ($content_type === 'islandora_object') {
-            $model = $node->get('field_model')->referencedEntities()[0]->getName();
-        }
-        return AccessResult::allowedif($node->bundle() === 'islandora_object' && $model == "Collection" && $account->hasPermission('use deposit module'));
+        return $this->checkCollectionWriteAccess($node, $account);
     }
 }

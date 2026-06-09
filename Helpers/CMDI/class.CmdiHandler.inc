@@ -485,7 +485,7 @@ class CmdiHandler extends SimpleXMLElement
      */
     public static function linux_mimetype_check($file)
     {
-        $result = trim(shell_exec("file -b --mime-type \"$file\""));
+        $result = trim(shell_exec("file -b --mime-type " . escapeshellarg($file)));
         return $result;
     }
 
