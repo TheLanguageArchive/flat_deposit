@@ -119,3 +119,15 @@ flat_deposit.admin_settings_form:
     _permission: 'access administration pages'  
   options:  
     _admin_route: TRUE
+
+flat_deposit.delete_all_notifications:
+  path: '/dashboard/{user}/notifications/delete_all_confirm'
+  defaults:
+    _title: 'Delete all notifications'
+    _form: '\Drupal\flat_deposit\Form\DeleteAllNotificationsForm'
+  requirements:
+    _custom_access: '\Drupal\flat_deposit\Form\DeleteAllNotificationsForm::access'
+  options:
+    parameters:
+      user:
+        type: 'entity:user'

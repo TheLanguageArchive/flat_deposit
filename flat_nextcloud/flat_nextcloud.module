@@ -248,7 +248,7 @@ function flat_nextcloud_flat_bundle_node_form_validate($form, &$form_state)
 function flat_nextcloud_data_move_actions($source_location, $target_location)
 {
 
-    $config = variable_get('flat_nextcloud');
+    $config = \Drupal::config('flat_nextcloud.settings');
     $stream_wrapper = 'nextcloud://';
 
     if (strpos($source_location, $stream_wrapper) === 0) {
@@ -258,7 +258,7 @@ function flat_nextcloud_data_move_actions($source_location, $target_location)
     }
     if (isset($path)) {
         $path = dirname($path);
-        $cmd = $config['root_dir'] . 'occ files:scan --path="' . $path . '"';
+        $cmd = $config->get('root_dir') . 'occ files:scan --path=' . escapeshellarg($path);
         exec($cmd, $output, $return_val);
     }
 

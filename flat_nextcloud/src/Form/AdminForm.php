@@ -128,10 +128,16 @@ class AdminForm extends ConfigFormBase
     public function submitForm(array &$form, FormStateInterface $form_state)
     {
 
+        // Keep the stored password if no new one has been entered.
+        $admin_pass = $form_state->getValue('admin_pass');
+        if ($admin_pass === NULL || $admin_pass === '') {
+            $admin_pass = $this->config(static::SETTINGS)->get('admin_pass');
+        }
+
         $this->config(static::SETTINGS)
             ->set('activated', $form_state->getValue('activated'))
             ->set('admin_name', $form_state->getValue('admin_name'))
-            ->set('admin_pass', $form_state->getValue('admin_pass'))
+            ->set('admin_pass', $admin_pass)
             ->set('schema', $form_state->getValue('schema'))
             ->set('host', $form_state->getValue('host'))
             ->set('root_dir', $form_state->getValue('root_dir'))
@@ -172,71 +178,3 @@ class AdminForm extends ConfigFormBase
     }
 }
 
-/**
- * keeps the default password in case no password has been entered
- */
-function keep_default_password($form, &$form_state)
-{
-
-
-    if (empty($form_state['admin_pass'])) {
-        $form_state['values']['admin_pass'] = variable_get('flat_nextcloud')['admin_pass'];
-    }
-}
-
-/**
- * function call to check if nextcloud is reachable using the nextcloud command line tool (occ).
- *
- *
- * @return array|bool if successfully status of occ otherwise FALSE
- */
-function check_nextcloud_status()
-{
-    $status = FALSE;
-
-    $config = variable_get('flat_nextcloud');
-
-    $cmd = $config['root_dir'] . '/occ status --output=json';
-    exec($cmd, $output, $return_val);
-
-    if (!$return_val) {
-        $formatted = (array)json_decode($output[0]);
-
-        if ($formatted['installed']) {
-            return $formatted;
-        }
-    }
-
-    return $status;
-}
-
-
-function flat_nextcloud_admin_form_validate($form, &$form_state)
-{
-    $button = $form_state['values']['op'];
-
-    switch ($button) {
-        case 'Save': {
-
-                break;
-            }
-
-        case 'Reset to defaults': {
-                break;
-            }
-
-        case 'Check nextcloud connection': {
-                $status = check_nextcloud_status();
-
-                if (!$status) {
-                    $form_state->setErrorByName('activated', 'Nextcloud status check failed');
-                } else {
-                    $form_state['values']['status'] = $status;
-                }
-
-                break;
-            }
-    }
-
-    return $form;
-}
