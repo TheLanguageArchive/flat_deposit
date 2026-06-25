@@ -361,17 +361,15 @@ class CollectionUpdateForm extends FormBase
         // Ingest succeeded, in case the title has changed we need to modify the title of any existing Drupal node for this collection ("My Collections" entries for all users)
 
         if ($old_title !== $new_title) {
-            $query = new EntityQuery('node');
-            $query->condition('type', 'flat_collection')
-                ->condition('flat_fid.value', $fid, '=');
+            $ids = \Drupal::entityQuery('flat_collection')
+                ->accessCheck(FALSE)
+                ->condition('flat_fid', $fid, '=')
+                ->execute();
 
-            $collection_nodes = $query->execute();
-
-            foreach ($collection_nodes['node'] as $collection_node) {
-                $nid = $collection_node->nid;
-                $node = \Drupal::entityTypeManager()->getStorage('node')->load($nid);
-                $node->title = $new_title;
-                $node->save();
+            $storage = \Drupal::entityTypeManager()->getStorage('flat_collection');
+            foreach ($storage->loadMultiple($ids) as $collection_entity) {
+                $collection_entity->set('title', $new_title);
+                $collection_entity->save();
             }
         }
 

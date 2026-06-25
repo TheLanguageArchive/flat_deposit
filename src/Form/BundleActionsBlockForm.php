@@ -30,9 +30,9 @@ class BundleActionsBlockForm extends FormBase
      */
     public function buildForm(array $form, FormStateInterface $form_state)
     {
-        $node = \Drupal::routeMatch()->getParameter('node');
-        if ($node instanceof \Drupal\node\NodeInterface) {
-            if ($node->bundle() === 'flat_bundle') {
+        $node = \Drupal::routeMatch()->getParameter('flat_bundle');
+        if ($node instanceof \Drupal\flat_deposit\Entity\FlatBundleInterface) {
+            {
 
                 $form['actions']['bundle_image'] = array(
                     '#type' => 'image_button',
@@ -108,11 +108,7 @@ class BundleActionsBlockForm extends FormBase
                     '#suffix' => '</div><div><br/></div>',
                 );
 
-                $node = \Drupal::routeMatch()->getParameter('node');
-
-                if ($node instanceof \Drupal\node\NodeInterface) {
-                    $nid = $node->id();
-                }
+                $nid = $node->id();
 
                 $form['values']['node'] = array(
                     '#type' => 'value',
@@ -121,7 +117,7 @@ class BundleActionsBlockForm extends FormBase
 
                 $form['values']['origin_url'] = array(
                     '#type' => 'value',
-                    '#value' => 'node/' . $nid
+                    '#value' => 'flat-bundle/' . $nid
                 );
 
                 return $form;
@@ -141,7 +137,7 @@ class BundleActionsBlockForm extends FormBase
 
         $form_state->loadInclude('flat_deposit', 'inc', 'inc/flat_bundle_action_helpers');
 
-        $node = \Drupal::routeMatch()->getParameter('node');
+        $node = \Drupal::routeMatch()->getParameter('flat_bundle');
         $nid = $node->id();
         $path = $node->get('flat_location')->value;
         $parent_is_known = parent_is_known($nid);
@@ -273,8 +269,8 @@ class BundleActionsBlockForm extends FormBase
      */
     public function submitForm(array &$form, FormStateInterface $form_state)
     {
-        $node = \Drupal::routeMatch()->getParameter('node');
-        if ($node instanceof \Drupal\node\NodeInterface) {
+        $node = \Drupal::routeMatch()->getParameter('flat_bundle');
+        if ($node instanceof \Drupal\flat_deposit\Entity\FlatBundleInterface) {
             $nid = $node->id();
         }
 
@@ -283,11 +279,11 @@ class BundleActionsBlockForm extends FormBase
 
         switch ($action) {
             case 'Fill in metadata for bundle':
-                $form_state->setRedirect('flat_deposit.enter_metadata', ['node' => $nid]);
+                $form_state->setRedirect('flat_deposit.enter_metadata', ['flat_bundle' => $nid]);
                 break;
 
             case 'Edit metadata for bundle':
-                $form_state->setRedirect('flat_deposit.edit_metadata', ['node' => $nid]);
+                $form_state->setRedirect('flat_deposit.edit_metadata', ['flat_bundle' => $nid]);
                 break;
 
 
@@ -308,12 +304,12 @@ class BundleActionsBlockForm extends FormBase
 
 
             case 'Edit bundle properties':
-                $form_state->setRedirect('entity.node.edit_form', ['node' => $nid]);
+                $form_state->setRedirect('entity.flat_bundle.edit_form', ['flat_bundle' => $nid]);
                 break;
 
 
             case 'Delete bundle':
-                $form_state->setRedirect('entity.node.delete_form', ['node' => $nid]);
+                $form_state->setRedirect('entity.flat_bundle.delete_form', ['flat_bundle' => $nid]);
                 break;
 
             case 'Re-open bundle':

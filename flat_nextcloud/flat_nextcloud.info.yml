@@ -4,6 +4,6 @@ package: FLAT
 type: module
 core_version_requirement: ^10 || ^11
 dependencies:
-  - flat_deposit
+  - flat_deposit:flat_deposit
 update_module_enable:
   - flat_nextcloud

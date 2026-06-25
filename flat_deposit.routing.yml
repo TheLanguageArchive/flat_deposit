@@ -66,7 +66,7 @@ flat_deposit.update_bundle:
         type: 'entity:node'
 
 flat_deposit.enter_metadata:
-  path: '/node/{node}/enter-metadata'
+  path: '/flat-bundle/{flat_bundle}/enter-metadata'
   defaults:
     _title: 'Enter Metadata'
     _controller: '\Drupal\flat_deposit\Controller\BundleController::enterMetadata'
@@ -74,11 +74,11 @@ flat_deposit.enter_metadata:
     _custom_access: '\Drupal\flat_deposit\Controller\BundleController::enterMetadataCheckAccess'
   options:
     parameters:
-      node:
-        type: 'entity:node'
+      flat_bundle:
+        type: 'entity:flat_bundle'
 
 flat_deposit.edit_metadata:
-  path: '/node/{node}/edit-metadata'
+  path: '/flat-bundle/{flat_bundle}/edit-metadata'
   defaults:
     _title: 'Edit Metadata'
     _controller: '\Drupal\flat_deposit\Controller\BundleController::editMetadata'
@@ -86,8 +86,8 @@ flat_deposit.edit_metadata:
     _custom_access: '\Drupal\flat_deposit\Controller\BundleController::editMetadataCheckAccess'
   options:
     parameters:
-      node:
-        type: 'entity:node'
+      flat_bundle:
+        type: 'entity:flat_bundle'
 
 flat_deposit.update_metadata:
   path: '/node/{node}/update-metadata'

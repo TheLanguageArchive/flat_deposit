@@ -21,9 +21,14 @@ class ThemeNegotiator implements ThemeNegotiatorInterface {
    * {@inheritdoc}
    */
   public function applies(RouteMatchInterface $route_match) {
-    // Check if the route is for node editing ("node/{node}/edit").
+    // Apply on flat_bundle add/edit forms (and node editing for any
+    // remaining node-based forms).
     $route_name = $route_match->getRouteName();
-    return $route_name === 'entity.node.edit_form';
+    return in_array($route_name, [
+      'entity.node.edit_form',
+      'entity.flat_bundle.add_form',
+      'entity.flat_bundle.edit_form',
+    ], TRUE);
   }
 
   /**

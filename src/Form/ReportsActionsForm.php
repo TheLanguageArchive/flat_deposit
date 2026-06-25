@@ -10,7 +10,7 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
 /**
  * Provides bulk actions for the current user's deposit reports.
  *
- * Reports are stored as nodes of type 'blog' owned by the user.
+ * Reports are flat_report entities owned by the user.
  */
 class ReportsActionsForm extends FormBase {
 
@@ -89,22 +89,21 @@ class ReportsActionsForm extends FormBase {
   }
 
   /**
-   * Deletes the current user's report nodes via the entity API.
+   * Deletes the current user's flat_report entities.
    *
-   * @param int|null $changed_before
-   *   If given, only delete reports last changed at or before this timestamp.
+   * @param int|null $created_before
+   *   If given, only delete reports created at or before this timestamp.
    *
    * @return int
    *   The number of deleted reports.
    */
-  protected function deleteReports($changed_before = NULL) {
-    $storage = $this->entityTypeManager->getStorage('node');
+  protected function deleteReports($created_before = NULL) {
+    $storage = $this->entityTypeManager->getStorage('flat_report');
     $query = $storage->getQuery()
-      ->condition('type', 'blog')
       ->condition('uid', $this->currentUser()->id())
       ->accessCheck(FALSE);
-    if ($changed_before !== NULL) {
-      $query->condition('changed', $changed_before, '<=');
+    if ($created_before !== NULL) {
+      $query->condition('created', $created_before, '<=');
     }
     $nids = $query->execute();
 

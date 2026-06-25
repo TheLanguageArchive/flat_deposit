@@ -3,11 +3,11 @@
 namespace Drupal\flat_deposit\Controller;
 
 use Drupal\Core\Controller\ControllerBase;
-use Drupal\node\Entity\NodeType;
 use Drupal\Core\Access\AccessResult;
 use Drupal\node\Entity\Node;
 use Drupal\Core\Session\AccountInterface;
 use Drupal\flat_deposit\Access\DepositWriteAccessTrait;
+use Drupal\flat_deposit\Entity\FlatBundleInterface;
 
 class BundleController extends ControllerBase
 {
@@ -39,86 +39,48 @@ class BundleController extends ControllerBase
     }
 
     /**
-     * Access check for metadata operations on a flat_bundle staging node.
+     * Access check for metadata operations on a flat_bundle staging entity.
      *
-     * flat_bundle nodes are owned by the depositor who created them, so they
-     * are gated by ownership (administrators always pass) plus "use deposit
-     * module" — never by the generic deposit permission alone.
+     * flat_bundle entities are owned by the depositor who created them, so
+     * they are gated by ownership (administrators always pass) plus "use
+     * deposit module" — never by the generic deposit permission alone.
      */
-    protected function checkBundleStagingAccess(Node $node, AccountInterface $account)
+    protected function checkBundleStagingAccess(FlatBundleInterface $flat_bundle, AccountInterface $account)
     {
-        $allowed = $node->bundle() === 'flat_bundle'
-            && $account->hasPermission('use deposit module')
-            && $this->accountOwnsNode($node, $account);
+        $allowed = $account->hasPermission('use deposit module')
+            && $this->accountOwnsEntity($flat_bundle, $account);
 
         return AccessResult::allowedIf($allowed)
             ->addCacheContexts(['user'])
-            ->addCacheTags(['node:' . $node->id()]);
+            ->addCacheTags(['flat_bundle:' . $flat_bundle->id()]);
     }
 
-    public function addBundle()
+    /**
+     * Page callback: bundle creation form below a collection.
+     *
+     * The route parameter {node} is the parent islandora_object collection;
+     * it is preset (and locked) on the new staging entity.
+     */
+    public function addBundle(Node $node)
     {
-
-        /*         $user = \Drupal::currentUser();
-        $userId = $user->id();
-        $userName = $user->getAccountName();
-        $pid = null;
-
-        // Query all flat_collection nodes that are owned by the user and have no empty fedora_fid (flat_fid) value.
-        // Resulting nodes will be added as options with the node's nid as option-key and node's title as option-labels.
-        module_load_include('inc', 'flat_deposit', 'inc/class.FlatCollection');
-        $user_collection_nodes = \FlatCollection::getUserCollectionNodes($userId, $pid);
-
-        //dd($user_collection_nodes);
-
-        if (!empty($user_collection_nodes['node']) and count($user_collection_nodes['node']) == 1) {
-            foreach ($user_collection_nodes['node'] as $node) {
-                $parent_nid = $node->nid;
-
-                $parent_node = \Drupal::entityTypeManager()->getStorage('node')->load($parent_nid);
-                $parent_title = $parent_node->title;
-                $custom = ['parent_nid' => $parent_nid, 'parent_title' => $parent_title];
-            }
-
-        } else {
-
-            $custom = null;
-            \Drupal::messenger()->addMessage(t('No active parent collections available.'), 'warning');
-
-        } */
-
-        \Drupal::moduleHandler()->loadInclude('node', 'inc', 'node.pages');
-
-        $node_type = 'flat_bundle';
-        $node = \Drupal::entityTypeManager()
-            ->getStorage('node')
+        $bundle = $this->entityTypeManager()
+            ->getStorage('flat_bundle')
             ->create([
-                'type' => $node_type,
+                'flat_parent' => $node->id(),
+                'flat_parent_title' => $node->getTitle(),
             ]);
 
-
-        $form = \Drupal::service('entity.form_builder')
-            ->getForm($node);
-
-        return $form;
+        return $this->entityFormBuilder()->getForm($bundle, 'add');
     }
 
     public function enterMetadata()
     {
-        \Drupal::moduleHandler()->loadInclude('node', 'inc', 'node.pages');
-
-        $form = \Drupal::formBuilder()->getForm('Drupal\flat_deposit\Form\BundleEnterCmdiForm');
-
-        return $form;
+        return $this->formBuilder()->getForm('Drupal\flat_deposit\Form\BundleEnterCmdiForm');
     }
 
     public function editMetadata()
     {
-        \Drupal::moduleHandler()->loadInclude('node', 'inc', 'node.pages');
-
-        $form = \Drupal::formBuilder()->getForm('Drupal\flat_deposit\Form\BundleEditCmdiForm');
-
-        return $form;
+        return $this->formBuilder()->getForm('Drupal\flat_deposit\Form\BundleEditCmdiForm');
     }
 
     public function addBundleCheckAccess(Node $node, AccountInterface $account)
@@ -141,14 +103,14 @@ class BundleController extends ControllerBase
     {
     }
 
-    public function enterMetadataCheckAccess(Node $node, AccountInterface $account)
+    public function enterMetadataCheckAccess(FlatBundleInterface $flat_bundle, AccountInterface $account)
     {
-        return $this->checkBundleStagingAccess($node, $account);
+        return $this->checkBundleStagingAccess($flat_bundle, $account);
     }
 
-    public function editMetadataCheckAccess(Node $node, AccountInterface $account)
+    public function editMetadataCheckAccess(FlatBundleInterface $flat_bundle, AccountInterface $account)
     {
-        return $this->checkBundleStagingAccess($node, $account);
+        return $this->checkBundleStagingAccess($flat_bundle, $account);
     }
 
     public function updateMetadataCheckAccess(Node $node, AccountInterface $account)

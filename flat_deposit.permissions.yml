@@ -2,3 +2,8 @@ use deposit module:
   title: 'Use FLAT Deposit'
 admin deposit module:
   title: 'Administer FLAT Deposit'
+create flat deposit content:
+  title: 'Create FLAT deposit bundles and collections'
+manage all flat deposit content:
+  title: 'View, edit and delete any FLAT bundle, collection or report'
+  description: 'Grant to archive managers.'

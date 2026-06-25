@@ -67,3 +67,39 @@ function flat_deposit_schema()
 
     return $schema;
 }
+
+/**
+ * Install the flat_bundle, flat_collection and flat_report entity types and
+ * remove the node types and field config they replace.
+ */
+function flat_deposit_update_10001()
+{
+    $update_manager = \Drupal::entityDefinitionUpdateManager();
+    $entity_type_manager = \Drupal::entityTypeManager();
+    $entity_type_manager->clearCachedDefinitions();
+
+    foreach (['flat_bundle', 'flat_collection', 'flat_report'] as $entity_type_id) {
+        if (!$update_manager->getEntityType($entity_type_id)) {
+            $update_manager->installEntityType($entity_type_manager->getDefinition($entity_type_id));
+        }
+    }
+
+    // Remove the field and node type config of the former node-based model.
+    $field_prefixes = ['flat_'];
+    foreach (\Drupal::entityTypeManager()->getStorage('field_config')->loadMultiple() as $field) {
+        if ($field->getTargetEntityTypeId() === 'node'
+            && in_array($field->getTargetBundle(), ['flat_bundle', 'flat_collection'], TRUE)) {
+            $field->delete();
+        }
+    }
+    foreach (\Drupal::entityTypeManager()->getStorage('field_storage_config')->loadMultiple() as $storage) {
+        if ($storage->getTargetEntityTypeId() === 'node' && strpos($storage->getName(), 'flat_') === 0) {
+            $storage->delete();
+        }
+    }
+    foreach (['flat_bundle', 'flat_collection'] as $type_id) {
+        if ($node_type = \Drupal::entityTypeManager()->getStorage('node_type')->load($type_id)) {
+            $node_type->delete();
+        }
+    }
+}

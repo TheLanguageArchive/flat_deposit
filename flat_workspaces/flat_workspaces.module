@@ -4,42 +4,52 @@ use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Entity\EntityInterface;
 
 /**
- * Implements hook_field_create_definitions().
+ * Implements hook_entity_base_field_info().
+ *
+ * Adds the workspace path field to flat_bundle staging entities.
  */
-function flat_workspaces_field_create_definitions_alter(array &$definitions)
+function flat_workspaces_entity_base_field_info(\Drupal\Core\Entity\EntityTypeInterface $entity_type)
 {
-    // Define your fields here by entity type.
-    $definitions['node'] = [
-        'flat_ws_path' => [
-            'name'    => 'flat_ws_path',
-            'label'   => 'Flat workspace path',
-            'type'    => 'string',
-            'force'   => FALSE, // No update once field exists.
-            'bundles' => [
-                'flat_bundle' => [],
-            ],
-        ],
-    ];
+    $fields = [];
+    if ($entity_type->id() === 'flat_bundle') {
+        $fields['flat_ws_path'] = \Drupal\Core\Field\BaseFieldDefinition::create('string')
+            ->setLabel(t('Flat workspace path'))
+            ->setSetting('max_length', 5000)
+            ->setDisplayOptions('form', ['type' => 'string_textfield', 'weight' => 21]);
+    }
+    return $fields;
 }
 
 /**
- * Implements hook_node_form_alter
- *
- * create form elements for selecting a workspace folder as the source of the files to be added to the bundle
- *
+ * Implements hook_form_FORM_ID_alter() for flat_bundle_add_form.
  */
-function flat_workspaces_form_node_form_alter(&$form, FormStateInterface $form_state, $form_id)
+function flat_workspaces_form_flat_bundle_add_form_alter(&$form, FormStateInterface $form_state, $form_id)
 {
+    _flat_workspaces_flat_bundle_form_alter($form, $form_state, $form_id);
+}
 
-    if ($form_id == 'node_flat_bundle_form' or $form_id == 'node_flat_bundle_edit_form') {
+/**
+ * Implements hook_form_FORM_ID_alter() for flat_bundle_edit_form.
+ */
+function flat_workspaces_form_flat_bundle_edit_form_alter(&$form, FormStateInterface $form_state, $form_id)
+{
+    _flat_workspaces_flat_bundle_form_alter($form, $form_state, $form_id);
+}
+
+/**
+ * Create form elements for selecting a workspace folder as the source of the
+ * files to be added to the bundle.
+ */
+function _flat_workspaces_flat_bundle_form_alter(&$form, FormStateInterface $form_state, $form_id)
+{
+    {
 
         // hide flat_nc_path, in case the nextcloud module was installed but is not active
         if (isset($form['flat_nc_path'])) {
-            hide($form['flat_nc_path']);
+            $form['flat_nc_path']['#access'] = FALSE;
         }
 
         $form_state->loadInclude('flat_workspaces', 'inc', 'inc/class.Workspaces');
-        module_load_include('inc', 'node', 'node.pages');
         $form['workspace_navigation'] = \Workspaces::get_container();
 
         $workspacesActivated = \Drupal::config('flat_workspaces.settings')->get('activated');
@@ -54,9 +64,7 @@ function flat_workspaces_form_node_form_alter(&$form, FormStateInterface $form_s
         }
 
         if (isset($form['workspace_navigation'])) {
-            $form_state->loadInclude('node', 'inc', 'node.pages');
-
-            hide($form['workspace_navigation']['field']['chosen_ws_path']);
+            $form['workspace_navigation']['field']['chosen_ws_path']['#access'] = FALSE;
 
             $node = $form_state->getFormObject()->getEntity();
 
@@ -194,7 +202,8 @@ function flat_workspaces_flat_bundle_node_form_validate(&$form, FormStateInterfa
             if (is_dir($dir)) {
                 $files = \Drupal::service('file_system')->scanDirectory($dir, '/.*/', array('min_depth' => 0));
             }
-            $dir_in_use = \Nextcloud::isDirInUse($dir);
+            \Drupal::moduleHandler()->loadInclude('flat_workspaces', 'inc', 'inc/class.Workspaces');
+            $dir_in_use = \Workspaces::isDirInUse($dir);
             if ($dir_in_use) {
                 $form_state->setErrorByName('next_directories', 'The selected workspace folder is already in use for a different bundle.');
                 return $form;
@@ -263,24 +272,20 @@ function flat_workspaces_flat_bundle_node_form_validate(&$form, FormStateInterfa
 }
 
 /**
- * Implements hook_node_presave()
+ * Implements hook_ENTITY_TYPE_presave() for flat_bundle.
  *
  * get value from flat_ws_path and set flat_original_path and flat_location to that value
  *
- * note! also gets called during node delete and metadata save, hence the extra checks
+ * note! also gets called during entity delete and metadata save, hence the extra checks
  *
  */
-function flat_workspaces_node_presave(EntityInterface $node)
+function flat_workspaces_flat_bundle_presave(\Drupal\flat_deposit\Entity\FlatBundleInterface $bundle)
 {
-    if ($node instanceof \Drupal\node\NodeInterface) {
-        if ($node->bundle() === 'flat_bundle') {
-            $flat_source = $node->get('flat_source')->value;
-            if ($flat_source == 'local') {
-                $flat_ws_path = $node->get('flat_ws_path')->value;
-                $node->set('flat_original_path', $flat_ws_path);
-                $node->set('flat_location', $flat_ws_path);
-            }
-        }
+    $flat_source = $bundle->get('flat_source')->value;
+    if ($flat_source == 'local') {
+        $flat_ws_path = $bundle->get('flat_ws_path')->value;
+        $bundle->set('flat_original_path', $flat_ws_path);
+        $bundle->set('flat_location', $flat_ws_path);
     }
 }
 

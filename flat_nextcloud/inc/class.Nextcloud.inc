@@ -274,9 +274,8 @@ class Nextcloud
     }
 
     static function isDirInUse($directory) {
-        $nodeQuery = \Drupal::entityQuery('node')
-            ->accessCheck(TRUE)
-            ->condition('type', 'flat_bundle')
+        $nodeQuery = \Drupal::entityQuery('flat_bundle')
+            ->accessCheck(FALSE)
             ->condition('flat_original_path', $directory, '=');
         $bundles = $nodeQuery->execute();
         return !empty($bundles);

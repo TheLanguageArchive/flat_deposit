@@ -1,46 +1,33 @@
 <?php
 
-use Drupal\flat_workspaces\FieldStorageDefinition;
+/**
+ * Setting up/tearing down of flat_workspaces module
+ */
 
 /**
- * Implements hook_install
- *
+ * Install the flat_ws_path base field on existing sites where the
+ * flat_bundle entity type is already installed, and remove the old
+ * node-based field config.
  */
-function flat_workspaces_install()
+function flat_workspaces_update_10001()
 {
-  /** @var \Drupal\Core\Entity\Display\EntityFormDisplayInterface $form_display */
-  /*   $form_display = \Drupal::entityTypeManager()
-    ->getStorage('entity_form_display')
-    ->load('node.flat_bundle.default');
-
-  $form_display->setComponent('flat_ws_path', [
-    'type' => 'text_textfield',
-  ]);
-
-  $form_display->save(); */
-}
-
-
-/**
- * Implements hook_uninstall
- *
- */
-function flat_workspaces_uninstall()
-{
-  // $t = get_t();
-
-
-  /*
-    // Get rid of flat_source field option to select a local resource
-    $field = field_info_field('flat_source');
-
-    $values = &$field['settings']['allowed_values'];
-
-    if (isset($values['local'])){
-
-        unset($values['local']);
-        field_update_field($field);
-
+    $definitions = flat_workspaces_entity_base_field_info(
+        \Drupal::entityTypeManager()->getDefinition('flat_bundle')
+    );
+    $update_manager = \Drupal::entityDefinitionUpdateManager();
+    if (!$update_manager->getFieldStorageDefinition('flat_ws_path', 'flat_bundle')) {
+        $update_manager->installFieldStorageDefinition(
+            'flat_ws_path',
+            'flat_bundle',
+            'flat_workspaces',
+            $definitions['flat_ws_path']
+        );
     }
-    */
+
+    if ($field = \Drupal::entityTypeManager()->getStorage('field_config')->load('node.flat_bundle.flat_ws_path')) {
+        $field->delete();
+    }
+    if ($storage = \Drupal::entityTypeManager()->getStorage('field_storage_config')->load('node.flat_ws_path')) {
+        $storage->delete();
+    }
 }

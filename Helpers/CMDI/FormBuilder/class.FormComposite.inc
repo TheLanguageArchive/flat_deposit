@@ -1,8 +1,16 @@
 <?php
 spl_autoload_register('autoload_formcomposite');
 
-function autoload_formcomposite()
+function autoload_formcomposite($class)
 {
+    $classes = [
+        'FormComponent',
+        'FormLeaf',
+        'FormField',
+    ];
+    if (!in_array(ltrim($class, '\\'), $classes, TRUE)) {
+        return;
+    }
 
     \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'Helpers/CMDI/FormBuilder/class.FormComponent');
     \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'Helpers/CMDI/FormBuilder/class.FormLeaf');

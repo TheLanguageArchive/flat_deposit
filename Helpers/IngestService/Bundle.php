@@ -3,13 +3,14 @@
 //include_once drupal_get_path('module', 'flat_deposit') . '/Helpers/IngestService/SIP.php';
 \Drupal::moduleHandler()->loadInclude('flat_deposit', 'php', 'Helpers/IngestService/SIP');
 
+use Drupal\file\Entity\File;
+use Drupal\flat_deposit\Entity\FlatBundle;
+use Drupal\flat_deposit\Entity\FlatReport;
+
 class Bundle extends SIP
 {
-    // the node containing most of the important information
+    // the flat_bundle staging entity containing most of the important information
     protected $node;
-
-    // the drupal entity_metadata_wrapper of this node
-    protected $wrapper;
 
     /**
      * Set up function for bundle ingest; also validates provided input.
@@ -30,11 +31,13 @@ class Bundle extends SIP
         $this->logging('Starting init');
 
         if (!$info['nid']) {
-            throw new \IngestServiceException("Node id is not specified");
+            throw new \IngestServiceException("Bundle id is not specified");
         }
 
-        $this->node = \Drupal::entityTypeManager()->getStorage('node')->load($info['nid']);
-        // $this->wrapper = entity_metadata_wrapper('node',$this->node);
+        $this->node = \Drupal::entityTypeManager()->getStorage('flat_bundle')->load($info['nid']);
+        if (!$this->node) {
+            throw new \IngestServiceException("Bundle not found");
+        }
 
         $info['cmdi_handling'] = $this->node->get('flat_cmdi_option')->value;
         $info['policy'] = $this->node->get('flat_policies')->value;
@@ -81,31 +84,29 @@ class Bundle extends SIP
     {
         $this->logging('Starting authentication');
 
-        $uid_bundle = $this->node->getOwnerId();
-        $id_loggedin_user = $this->info['loggedin_user'];
+        $uid_bundle = (int) $this->node->getOwnerId();
 
-        // only bundle owner, editors and admins might validate the bundle
-        if ($this->test) {
+        // 'loggedin_user' holds the account name of the authenticated caller
+        // (set by the ingest REST resource).
+        $users = \Drupal::entityTypeManager()->getStorage('user')
+            ->loadByProperties(['name' => $this->info['loggedin_user']]);
+        $user = $users ? reset($users) : NULL;
 
-            if ($id_loggedin_user === $uid_bundle || $user->hasPermission('use deposit module')) {
-
-                $this->logging('Finishing authentication');
-                return TRUE;
-            } else {
-                throw new \IngestServiceException('User has not enough privileges to perform requested action');
-            }
-        } else {
-
-            // only certified users and corpmanager might ingest the bundle
-
-            if (($id_loggedin_user === $uid_bundle && $user->hasPermission('certified user')) || $user->hasPermission('use deposit module')) {
-
-                $this->logging('Finishing authentication');
-                return TRUE;
-            } else {
-                throw new \IngestServiceException('User has not enough privileges to perform requested action');
-            }
+        if (!$user) {
+            throw new \IngestServiceException('User has not enough privileges to perform requested action');
         }
+
+        // Only the bundle owner (with deposit permission) or an archive
+        // manager/administrator may validate or ingest the bundle.
+        $is_owner = (int) $user->id() === $uid_bundle && $user->hasPermission('use deposit module');
+        $is_manager = $user->hasPermission('manage all flat deposit content') || $user->hasPermission('admin deposit module');
+
+        if ($is_owner || $is_manager) {
+            $this->logging('Finishing authentication');
+            return TRUE;
+        }
+
+        throw new \IngestServiceException('User has not enough privileges to perform requested action');
     }
 
     /**
@@ -146,9 +147,10 @@ class Bundle extends SIP
             }
 
             // update local variables
-            $this->node = \Drupal::entityTypeManager()->getStorage('node')->load($this->node->id());
+            $this->node = \Drupal::entityTypeManager()->getStorage('flat_bundle')->load($this->node->id());
 
-            $cmdi = $node->get('flat_cmdi_file')->target_id;
+            $cmdi_file_uri = NULL;
+            $cmdi = $this->node->get('flat_cmdi_file')->target_id;
             if ($cmdi) {
                 $cmdi_file = File::load($cmdi);
                 $cmdi_file_uri = $cmdi_file->getFileUri();
@@ -274,20 +276,14 @@ class Bundle extends SIP
         $this->removeFrozenZipDir();
         $this->removeSipZip();
         #$this->removeSwordBag();
-        /*
 
-
-                */
-
-        //$this->createBlogEntry(TRUE);
+        $this->createReport(TRUE);
 
         if ($this->test) {
 
             $this->node->set('flat_bundle_status', 'valid');
             $this->node->save();
         } else {
-
-            // TODO remove comment when working
 
             $file_system = \Drupal::service("file_system");
             $dir = $file_system->realpath($this->node->get('flat_location')->value);
@@ -296,7 +292,12 @@ class Bundle extends SIP
                 $file_system->unlink($dir);
             };
 
-            node_delete_multiple(array($this->info['nid']));
+            // Mark the bundle archived before deleting it: the archived
+            // status tells FlatBundle::preDelete() to skip the staging
+            // directory cleanup (the data now lives in the archive).
+            $this->node->set('flat_bundle_status', FlatBundle::STATUS_ARCHIVED);
+            $this->node->save();
+            $this->node->delete();
         }
 
 
@@ -305,34 +306,15 @@ class Bundle extends SIP
     }
 
     /**
+     * Creates a flat_report entity informing the depositor of the outcome.
      *
      * @param bool $succeeded outcome of the processing procedure.
      *
-     * @param null|string $additonal_message possible error messages generated during processing
+     * @param null|string $additional_message possible error messages generated during processing
      */
-    protected function  createBlogEntry($succeeded, $additonal_message = NULL)
+    protected function createReport($succeeded, $additional_message = NULL)
     {
-
-        global $base_url;
-
-        $this->logging('Starting createBlogEntry');
-
-        // @FIXME
-        // Could not extract the default value because it is either indeterminate, or
-        // not scalar. You'll need to provide a default value in
-        // config/install/flat_deposit.settings.yml and config/schema/flat_deposit.schema.yml.
-        $host = \Drupal::config('flat_deposit.settings')->get('flat_deposit_ingest_service')['host_name'];
-        // @FIXME
-        // Could not extract the default value because it is either indeterminate, or
-        // not scalar. You'll need to provide a default value in
-        // config/install/flat_deposit.settings.yml and config/schema/flat_deposit.schema.yml.
-        $scheme = \Drupal::config('flat_deposit.settings')->get('flat_deposit_ingest_service')['host_scheme'];
-
-        if (!$this->test && $succeeded) {
-            $url_link = 'islandora/object/' . $this->fid;
-        } else {
-            $url_link = 'node/' . (string)$this->node->id();
-        }
+        $this->logging('Starting createReport');
 
         $outcome = $succeeded ? 'succeeded' : 'failed';
         $action = $this->test ? 'Validation' : 'Archiving';
@@ -340,31 +322,37 @@ class Bundle extends SIP
         $bundle = $this->node->getTitle();
         $collection = $this->node->get('flat_parent_title')->value;
 
+        // After a successful archive run the staging entity is deleted, so
+        // only link to the bundle while it still exists.
+        if (!$this->test && $succeeded) {
+            $url = \Drupal\Core\Url::fromUserInput('/islandora/object/' . $this->fid, ['absolute' => TRUE]);
+        } else {
+            $url = \Drupal\Core\Url::fromRoute('entity.flat_bundle.canonical', ['flat_bundle' => $this->node->id()], ['absolute' => TRUE]);
+        }
+        $link = \Drupal\Core\Link::fromTextAndUrl(t('here'), $url)->toString();
+
         $summary = sprintf("<p>%s of %s %s</p>", $action, $bundle, $outcome);
-        // @FIXME
-        // l() expects a Url object, created from a route name or external URI.
-        // $body = sprintf("<p>%s %s</p><p>%s of %s belonging to %s %s. Check bundle ". l(t('here'), $url_link, array('html' => TRUE, 'external' => FALSE, 'absolute' => TRUE, 'base_url' => $base_url)) . '</p>', $bundle, $collection, $action, $bundle, $collection, $outcome);
+        $body = sprintf(
+            '<p>%s of %s belonging to %s %s. Check bundle %s.</p>',
+            $action,
+            htmlspecialchars($bundle ?? '', ENT_QUOTES),
+            htmlspecialchars($collection ?? '', ENT_QUOTES),
+            $outcome,
+            $link
+        );
 
+        if ($additional_message) {
+            $body .= '<p>Exception message:</p><p>' . htmlspecialchars($additional_message, ENT_QUOTES) . '</p>';
+        }
 
-        if ($additonal_message) {
-            $body .= '</p>Exception message:</p>' . $additonal_message;
-        };
+        FlatReport::createForBundle(
+            $this->node->getOwnerId(),
+            sprintf("Result of processing bundle %s", $bundle),
+            $summary,
+            $body
+        );
 
-        $new_node = new \stdClass();
-        $new_node->type = 'blog';
-        $new_node->title = sprintf("Result of processing bundle %s", $bundle);
-        $new_node->uid = $this->node->id();
-        $new_node->status = 1;
-        $new_node->sticky = 0;
-        $new_node->promote = 0;
-        $new_node->format = 3;
-        $new_node->revision = 0;
-        $new_node->body[0]['format'] = 'full_html';
-        $new_node->body[0]['summary'] = $summary;
-        $new_node->body[0]['value'] = $body;
-        $new_node->save();
-
-        $this->logging('Finishing createBlogEntry; Blog entry created');
+        $this->logging('Finishing createReport; report created');
     }
 
     function customRollback($message)
@@ -378,8 +366,8 @@ class Bundle extends SIP
         $move = \FlatBundle::moveBundleData($this->node, 'data', 'unfreeze');
         $move = \FlatBundle::moveBundleData($this->node, 'metadata', 'unfreeze');
 
-        // create blog entry
-        //$this->createBlogEntry(FALSE, $message);
+        // inform the depositor of the failure
+        $this->createReport(FALSE, $message);
 
         //set status of bundle
         $this->node->set('flat_bundle_status', 'failed');

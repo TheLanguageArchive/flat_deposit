@@ -12,34 +12,23 @@ class FlatCollection
 {
 
     /**
-     * Query flat collection nodes of a specific user.
+     * Query flat_collection staging entities of a specific user.
      *
-     * @param integer $user_id user id for which nodes are queried.
+     * @param integer $user_id user id for which entities are queried.
      * @param String $fid (optional) filters for collections with a certain flat_fid field value.
      *
      * @return array results of the query
      */
     public static function getUserCollectionNodes($user_id, $fid = null)
     {
-        $query = \Drupal::entityQuery('node')
-            ->accessCheck(TRUE)
-            ->condition('type', 'flat_collection');
-            //->condition('uid', $user_id);
+        $query = \Drupal::entityQuery('flat_collection')
+            ->accessCheck(FALSE)
+            ->condition('uid', $user_id);
 
         if ($fid) {
-            $query = $query->condition("flat_fid.value", $fid, "=");
+            $query = $query->condition('flat_fid', $fid, '=');
         }
 
-        // $query = new EntityFieldQuery();
-        // $query->entityCondition('entity_type', 'node')
-        //     ->entityCondition('bundle', 'flat_collection')
-        //     ->propertyCondition('uid', $user_id);
-        // if ($fid) {
-        //     $query->fieldCondition('flat_fid', 'value', "$fid", '=');
-        // }
-
-        $collection_nodes = $query->execute();
-
-        return $collection_nodes;
+        return $query->execute();
     }
 }

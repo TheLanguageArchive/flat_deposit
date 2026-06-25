@@ -2,8 +2,16 @@
 
 spl_autoload_register('autoload_cmdicomponent');
 
-function autoload_cmdicomponent()
+function autoload_cmdicomponent($class)
 {
+    $classes = [
+        'CmdiComposite',
+        'CmdiLeaf',
+        'CmdiComponent',
+    ];
+    if (!in_array(ltrim($class, '\\'), $classes, TRUE)) {
+        return;
+    }
 
     \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'Helpers/CMDI/CmdiCreator/class.CmdiComposite');
     \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'Helpers/CMDI/CmdiCreator/class.CmdiLeaf');

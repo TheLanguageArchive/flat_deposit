@@ -14,7 +14,7 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
 /**
  * Provides a confirmation form for deleting all user notifications (reports).
  *
- * Notifications are stored as nodes of type 'blog' owned by the user.
+ * Notifications are flat_report entities owned by the user.
  */
 class DeleteAllNotificationsForm extends ConfirmFormBase {
 
@@ -106,9 +106,8 @@ class DeleteAllNotificationsForm extends ConfirmFormBase {
    * {@inheritdoc}
    */
   public function submitForm(array &$form, FormStateInterface $form_state) {
-    $storage = $this->entityTypeManager->getStorage('node');
+    $storage = $this->entityTypeManager->getStorage('flat_report');
     $nids = $storage->getQuery()
-      ->condition('type', 'blog')
       ->condition('uid', $this->user->id())
       ->accessCheck(FALSE)
       ->execute();

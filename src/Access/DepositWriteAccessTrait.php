@@ -5,6 +5,7 @@ namespace Drupal\flat_deposit\Access;
 use Drupal\Core\Session\AccountInterface;
 use Drupal\node\NodeInterface;
 use Drupal\user\Entity\Role;
+use Drupal\user\EntityOwnerInterface;
 
 /**
  * Shared per-user write-access helpers for deposit operations.
@@ -41,14 +42,17 @@ trait DepositWriteAccessTrait {
   }
 
   /**
-   * Whether $account owns $node, or may write anywhere (admins, superuser and
-   * configured write-bypass roles always pass).
+   * Whether $account owns $entity, or may write anywhere (admins, superuser
+   * and configured write-bypass roles always pass).
+   *
+   * Applies to any owned entity (flat_bundle, flat_collection, flat_report,
+   * nodes).
    */
-  protected function accountOwnsNode(NodeInterface $node, AccountInterface $account): bool {
+  protected function accountOwnsEntity(EntityOwnerInterface $entity, AccountInterface $account): bool {
     if ($this->accountCanWriteAnywhere($account)) {
       return TRUE;
     }
-    return (int) $node->getOwnerId() === (int) $account->id();
+    return (int) $entity->getOwnerId() === (int) $account->id();
   }
 
   /**

@@ -27,9 +27,9 @@ class BundleManageResourcesBlockForm extends FormBase
     public function buildForm(array $form, FormStateInterface $form_state, $fedora_object = NULL)
     {
 
-        $node = \Drupal::routeMatch()->getParameter('node');
-        if ($node instanceof \Drupal\node\NodeInterface) {
-            if ($node->bundle() === 'flat_bundle') {
+        $node = \Drupal::routeMatch()->getParameter('flat_bundle');
+        if ($node instanceof \Drupal\flat_deposit\Entity\FlatBundleInterface) {
+            {
 
                 $location = $node->hasField('flat_location') ? $node->get('flat_location')->value : NULL;
 
@@ -141,11 +141,11 @@ class BundleManageResourcesBlockForm extends FormBase
     public function submitForm(array &$form, FormStateInterface $form_state)
     {
 
-        $node = \Drupal::routeMatch()->getParameter('node');
+        $node = \Drupal::routeMatch()->getParameter('flat_bundle');
 
         $marked = [];
 
-        foreach ($form_state['values']['flat_bundle_manage_resources'] as $filenameMd5 => $fields) {
+        foreach ($form_state->getValue('flat_bundle_manage_resources', []) as $filenameMd5 => $fields) {
 
             if (isset($fields['encrypt']) && $fields['encrypt'] === 1) {
 

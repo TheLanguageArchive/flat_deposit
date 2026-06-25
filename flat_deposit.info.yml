@@ -4,8 +4,9 @@ package: FLAT
 type: module
 core_version_requirement: ^10 || ^11
 dependencies:
-    - drupal:file
-    - flat_permissions
+  - drupal:file
+  - drupal:node
+  - flat_permissions:flat_permissions
 #   - drupal:imce
 #   - drupal:views
 #   - drupal:feeds

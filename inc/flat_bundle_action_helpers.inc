@@ -19,12 +19,11 @@ function get_nids($form_state)
 
 function parent_is_known($nid)
 {
+    $node = \Drupal::entityTypeManager()->getStorage('flat_bundle')->load($nid);
 
-    $node = \Drupal::entityTypeManager()->getStorage('node')->load($nid);
+    if ($node !== false and $node->getEntityTypeId() == 'flat_bundle') {
 
-    if ($node !== false and $node->getType() == 'flat_bundle') {
-
-        $parent_nid = (int)$node->get('flat_parent_nid_bundle')->value > 0 ? true : false;
+        $parent_nid = (int)$node->get('flat_parent')->target_id > 0 ? true : false;
     } else {
 
         $parent_nid = false;
@@ -35,9 +34,7 @@ function parent_is_known($nid)
 
 function has_cmdi($nid)
 {
-
-
-    $node = \Drupal::entityTypeManager()->getStorage('node')->load($nid);
+    $node = \Drupal::entityTypeManager()->getStorage('flat_bundle')->load($nid);
 
     $has_cmdi = !$node->get('flat_cmdi_file') ? FALSE : TRUE;
 
@@ -50,8 +47,7 @@ function is_valid_xml($nid, $has_cmdi)
 {
 
     if ($has_cmdi) {
-
-        $node = \Drupal::entityTypeManager()->getStorage('node')->load($nid);
+    $node = \Drupal::entityTypeManager()->getStorage('flat_bundle')->load($nid);
 
         if ($node->hasField('flat_cmdi_file') && !$node->get('flat_cmdi_file')->isEmpty()) {
             // Get the file ID (fid).
@@ -80,8 +76,7 @@ function is_valid_xml($nid, $has_cmdi)
 
 function has_correct_filename($nid)
 {
-
-    $node = \Drupal::entityTypeManager()->getStorage('node')->load($nid);
+    $node = \Drupal::entityTypeManager()->getStorage('flat_bundle')->load($nid);
     // @FIXME entity_metadata_wrapper fix for drupal 9
     // $wrapper = entity_metadata_wrapper('node', $node);
     $exploded_uri = explode('/', $node->flat_cmdi_file->value['uri']);
@@ -94,7 +89,7 @@ function has_correct_filename($nid)
 
 function bundle_file_exists($nid)
 {
-    $node = \Drupal::entityTypeManager()->getStorage('node')->load($nid);
+    $node = \Drupal::entityTypeManager()->getStorage('flat_bundle')->load($nid);
     $location = $node->hasField('flat_location') ? $node->get('flat_location')->value : NULL;
 
     $exists = FALSE;
@@ -108,8 +103,7 @@ function bundle_file_exists($nid)
 
 function bundle_new_files($nid)
 {
-
-    $node = \Drupal::entityTypeManager()->getStorage('node')->load($nid);
+    $node = \Drupal::entityTypeManager()->getStorage('flat_bundle')->load($nid);
 
     $location = $node->hasField('flat_location') ? $node->get('flat_location')->value : NULL;
 
@@ -134,8 +128,7 @@ function bundle_new_files($nid)
 
 function bundle_deleted_files($nid)
 {
-
-    $node = \Drupal::entityTypeManager()->getStorage('node')->load($nid);
+    $node = \Drupal::entityTypeManager()->getStorage('flat_bundle')->load($nid);
     // @FIXME entity_metadata_wrapper fix for drupal 9
     // $wrapper = entity_metadata_wrapper('node', $node);
 
@@ -154,8 +147,7 @@ function bundle_max_files_exceeded($nid)
 {
 
     \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'Helpers/CMDI/class.CmdiHandler');
-
-    $node = \Drupal::entityTypeManager()->getStorage('node')->load($nid);
+    $node = \Drupal::entityTypeManager()->getStorage('flat_bundle')->load($nid);
 
     $location = $node->hasField('flat_location') ? $node->get('flat_location')->value : NULL;
 
@@ -224,8 +216,7 @@ function bundle_max_files_exceeded($nid)
 
 function bundle_max_file_size_exceeded($nid)
 {
-
-    $node = \Drupal::entityTypeManager()->getStorage('node')->load($nid);
+    $node = \Drupal::entityTypeManager()->getStorage('flat_bundle')->load($nid);
 
     $location = $node->hasField('flat_location') ? $node->get('flat_location')->value : NULL;
 
@@ -261,8 +252,7 @@ function bundle_max_file_size_exceeded($nid)
 
 function bundle_invalid_file_names($nid)
 {
-
-    $node = \Drupal::entityTypeManager()->getStorage('node')->load($nid);
+    $node = \Drupal::entityTypeManager()->getStorage('flat_bundle')->load($nid);
 
     $location = $node->hasField('flat_location') ? $node->get('flat_location')->value : NULL;
 
@@ -296,8 +286,7 @@ function bundle_invalid_file_names($nid)
 
 function bundle_invalid_file_extensions($nid)
 {
-
-    $node = \Drupal::entityTypeManager()->getStorage('node')->load($nid);
+    $node = \Drupal::entityTypeManager()->getStorage('flat_bundle')->load($nid);
 
     $location = $node->hasField('flat_location') ? $node->get('flat_location')->value : NULL;
 
@@ -332,8 +321,7 @@ function bundle_invalid_file_extensions($nid)
 
 function bundle_has_subfolders($nid)
 {
-
-    $node = \Drupal::entityTypeManager()->getStorage('node')->load($nid);
+    $node = \Drupal::entityTypeManager()->getStorage('flat_bundle')->load($nid);
 
     $location = $node->hasField('flat_location') ? $node->get('flat_location')->value : NULL;
 
@@ -363,8 +351,7 @@ function bundle_has_subfolders($nid)
 function has_flat_uri($nid)
 {
     \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'Helpers/CMDI/class.CmdiHandler');
-
-    $node = \Drupal::entityTypeManager()->getStorage('node')->load($nid);
+    $node = \Drupal::entityTypeManager()->getStorage('flat_bundle')->load($nid);
 
     $cmdi = $node->hasField('flat_cmdi_file') ? $node->get('flat_cmdi_file')->target_id : NULL;
     if ($cmdi) {
@@ -403,8 +390,7 @@ function bundle_files_mismatch($nid)
 {
 
     \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'Helpers/CMDI/class.CmdiHandler');
-
-    $node = \Drupal::entityTypeManager()->getStorage('node')->load($nid);
+    $node = \Drupal::entityTypeManager()->getStorage('flat_bundle')->load($nid);
 
     $location = $node->hasField('flat_location') ? $node->get('flat_location')->value : NULL;
 
@@ -473,8 +459,7 @@ function user_has_permissions($nid)
 {
 
     $user_id = \Drupal::currentUser()->id();
-
-    $node = \Drupal::entityTypeManager()->getStorage('node')->load($nid);
+    $node = \Drupal::entityTypeManager()->getStorage('flat_bundle')->load($nid);
 
     $bundle_id = $node->uid;
 
@@ -521,8 +506,7 @@ function check_completeness($type, $nid, $index, $form_state)
 
 function check_permissions($nid)
 {
-
-    $node = \Drupal::entityTypeManager()->getStorage('node')->load($nid);
+    $node = \Drupal::entityTypeManager()->getStorage('flat_bundle')->load($nid);
 
     // Check user permissions
     $user = \Drupal::currentUser();
@@ -637,7 +621,7 @@ function move_node_data($nid)
     $error = [];
 
     \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'inc/class.FlatBundle');
-    $node = \Drupal::entityTypeManager()->getStorage('node')->load($nid);
+    $node = \Drupal::entityTypeManager()->getStorage('flat_bundle')->load($nid);
     // @FIXME entity_metadata_wrapper fix for drupal 9
     // $wrapper = entity_metadata_wrapper('node', $node);
 

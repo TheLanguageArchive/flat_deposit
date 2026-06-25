@@ -59,7 +59,6 @@ class CollectionController extends ControllerBase
         if (!empty($user_collection_nodes['node']) and count($user_collection_nodes['node']) == 1) {
             foreach ($user_collection_nodes['node'] as $node) {
                 $parent_nid = $node->nid;
-
                 $parent_node = \Drupal::entityTypeManager()->getStorage('node')->load($parent_nid);
                 $parent_title = $parent_node->title;
                 $custom = ['parent_nid' => $parent_nid, 'parent_title' => $parent_title];
@@ -71,8 +70,6 @@ class CollectionController extends ControllerBase
             \Drupal::messenger()->addMessage(t('No active parent collections available.'), 'warning');
 
         } */
-
-        \Drupal::moduleHandler()->loadInclude('node', 'inc', 'node.pages');
 
         /*         $node_type = 'flat_collection';
         $node = \Drupal::entityTypeManager()

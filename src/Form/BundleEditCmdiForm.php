@@ -39,7 +39,7 @@ class BundleEditCmdiForm extends FormBase
 
     //$nid = $form_state['build_info']['args'][0]->get([]);
 
-    $node = \Drupal::routeMatch()->getParameter('node');
+    $node = \Drupal::routeMatch()->getParameter('flat_bundle');
 
     if (!empty($node)) {
 
@@ -51,8 +51,7 @@ class BundleEditCmdiForm extends FormBase
       ])) {
         $parent_nid = $form_state->get(['parent_nid']);
       } else {
-        $parent_nid_entity = $node->get('flat_parent_nid_bundle');
-        $parent_nid = $parent_nid_entity->value;
+        $parent_nid = $node->get('flat_parent')->target_id;
         $form_state->set(['parent_nid'], $parent_nid);
       }
 
@@ -198,7 +197,7 @@ class BundleEditCmdiForm extends FormBase
     // Could not extract the default value because it is either indeterminate, or
     // not scalar. You'll need to provide a default value in
     // config/install/flat_deposit.settings.yml and config/schema/flat_deposit.schema.yml.
-    $node = \Drupal::routeMatch()->getParameter('node');
+    $node = \Drupal::routeMatch()->getParameter('flat_bundle');
     $title = $node->get('title')->value;
     $collection = $node->get('flat_parent_title')->value;
     $export_dir = 'metadata://' . '/' . str_replace('@', '_at_', $owner) . "/$collection/$title";
@@ -407,7 +406,7 @@ class BundleEditCmdiForm extends FormBase
   public function submitForm(array &$form, FormStateInterface $form_state)
   {
 
-    $node = \Drupal::routeMatch()->getParameter('node');
+    $node = \Drupal::routeMatch()->getParameter('flat_bundle');
     $nid = $node->id();
     $title = $node->get('title')->value;
 
@@ -436,6 +435,6 @@ class BundleEditCmdiForm extends FormBase
       '%title' => $title
     ]));
 
-    $form_state->setRedirect('entity.node.canonical', ['node' => $nid]);
+    $form_state->setRedirect('entity.flat_bundle.canonical', ['flat_bundle' => $nid]);
   }
 }

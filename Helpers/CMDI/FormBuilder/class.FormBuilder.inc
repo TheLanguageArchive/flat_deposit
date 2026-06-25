@@ -1,8 +1,30 @@
 <?php
 spl_autoload_register('autoload_formbuilder');
 
-function autoload_formbuilder()
+function autoload_formbuilder($class)
 {
+    $classes = [
+        'FormComponent',
+        'FormComposite',
+        'FormLeaf',
+        'FormField',
+        'CmdiModalBuilder',
+        'CmdiPresetActionsBuilder',
+        'CmdiPresetBuilder',
+        'CmdiPresetRebuilder',
+        'CmdiPresetSaveLoaded',
+        'CmdiPresetLoader',
+        'CmdiPresetSaver',
+        'CmdiPresetDb',
+        'CmdiPresetData',
+        'CmdiPresetManager',
+        'CmdiValueExtractor',
+        'CmdiValueSyncer',
+    ];
+    if (!in_array(ltrim($class, '\\'), $classes, TRUE)) {
+        return;
+    }
+
     \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'Helpers/CMDI/FormBuilder/class.FormComponent');
     \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'Helpers/CMDI/FormBuilder/class.FormComposite');
     \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'Helpers/CMDI/FormBuilder/class.FormLeaf');
@@ -182,8 +204,11 @@ class FormBuilder
             }
         } */
 
-        // this works for new bundles/collections but not for existing
-        $node = \Drupal::routeMatch()->getParameter('node');
+        // this works for new bundles/collections but not for existing.
+        // Bundle metadata forms run on flat_bundle routes; collection forms
+        // still run on islandora_object node routes.
+        $node = \Drupal::routeMatch()->getParameter('flat_bundle')
+            ?: \Drupal::routeMatch()->getParameter('node');
 
         if ($node) {
             $title = $node->get('title')->value;

@@ -51,48 +51,48 @@ class IngestService extends ResourceBase
             return new \Drupal\rest\ResourceResponse(['error' => 'Missing required parameter nid'], 400);
         }
 
-        // Info from Post request
+        // Info from Post request. The key is still named 'nid' for backward
+        // compatibility with existing callers (see send_request() in
+        // inc/flat_bundle_action_helpers.inc); it now holds a flat_bundle or
+        // flat_collection entity ID.
         $nid = $data['nid'];
         $test = $data['test'];
 
         // transform parameter test
         $test = ($test == 'Validate bundle') ? TRUE : FALSE;
 
-        // load node
-        $node = \Drupal::entityTypeManager()->getStorage('node')->load($nid);
-
-        if (!$node) {
-            return new \Drupal\rest\ResourceResponse(['error' => 'Node not found'], 404);
+        // Load the staging entity: bundles first, collections as fallback.
+        $node = \Drupal::entityTypeManager()->getStorage('flat_bundle')->load($nid);
+        if ($node) {
+            $sipType = 'Bundle';
+        } else {
+            $node = \Drupal::entityTypeManager()->getStorage('flat_collection')->load($nid);
+            $sipType = 'Collection';
         }
 
-        // SECURITY: authorise the *authenticated* caller against this node.
-        // The deposit/ingest staging nodes (flat_bundle/flat_collection) are
-        // owned by their depositor, so require ownership or an explicit
-        // flat_permissions write grant on the node (both pass administrators and
-        // the superuser). Never trust an identity supplied in the request body.
+        if (!$node) {
+            return new \Drupal\rest\ResourceResponse(['error' => 'Staging entity not found'], 404);
+        }
+
+        // SECURITY: authorise the *authenticated* caller against this entity.
+        // The deposit/ingest staging entities (flat_bundle/flat_collection)
+        // are owned by their depositor, so require ownership (which passes
+        // administrators and the superuser). Never trust an identity supplied
+        // in the request body.
         $current_user = \Drupal::currentUser();
-        if (!$this->accountOwnsNode($node, $current_user)
-            && !$this->accountHasNodeWriteAccess($node, $current_user)) {
-            throw new \Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException('You do not have permission to ingest this node.');
+        if (!$this->accountOwnsEntity($node, $current_user)) {
+            throw new \Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException('You do not have permission to ingest this bundle.');
         }
 
         // The user that triggered the ingest is the authenticated caller, not a
         // value taken from the (spoofable) request body.
         $loggedin_user = $current_user->getAccountName();
 
-        // get owner name from node
+        // get owner name from entity
         $sipOwner = \Drupal::entityTypeManager()->getStorage('user')->load($node->getOwnerId());
         $sipOwnerName = $sipOwner->getAccountName();
 
-        // get SIP type
-        $nodeType = $node->getType();
-        if ($nodeType == 'flat_bundle') {
-            $sipType = 'Bundle';
-        } elseif ($nodeType == 'flat_collection') {
-            $sipType = 'Collection';
-        }
-
-        // get full record cmdi file path from node file field
+        // get full record cmdi file path from the entity's file field
         $cmdi = $node->get('flat_cmdi_file')->target_id;
         if ($cmdi) {
             $cmdi_file = File::load($cmdi);
@@ -101,11 +101,8 @@ class IngestService extends ResourceBase
             $cmdi_url = '';
         }
 
-        // get fedora ID of parent by loading node with node-id 'flat_parent_nid'
-        $collection_nid = $node->get('flat_parent_nid_bundle')->value;
-
-        //$collection_nid = $node->flat_parent_nid->value;
-        $collection_node = \Drupal::entityTypeManager()->getStorage('node')->load($collection_nid);
+        // get fedora ID of the parent collection (islandora_object node)
+        $collection_node = $node->get('flat_parent')->entity;
         // @TODO get actual flat_fid once it is added as a property of the collection node
         //$collection_fid = $collection_node->get('flat_fid')->value;
         $collection_fid = "lat:12345";

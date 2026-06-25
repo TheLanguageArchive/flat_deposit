@@ -25,19 +25,13 @@ class FlatBundle
      */
     public static function checkUniquenessNaming($user_id, $collection, $bundle_name, $node_id)
     {
-        $query = \Drupal::entityQuery('node')
-            ->accessCheck(TRUE)
-            ->condition('type', 'flat_bundle')
-            //->condition('uid', $user_id)
+        // Uniqueness must be evaluated across all bundles regardless of the
+        // current user's access, since staging directory paths derive from
+        // the names.
+        $query = \Drupal::entityQuery('flat_bundle')
+            ->accessCheck(FALSE)
             ->condition('title', $bundle_name)
-            ->condition("flat_parent_title.value", $collection, "=");
-
-        // $query = new EntityFieldQuery();
-        // $query->entityCondition('entity_type', 'node')
-        //     ->entityCondition('bundle', 'flat_bundle')
-        //     ->propertyCondition('uid', $user_id)
-        //     ->propertyCondition('title', $bundle_name)
-        //     ->fieldCondition('flat_parent_title', 'value', "$collection", '=');
+            ->condition('flat_parent_title', $collection, '=');
 
         $user_node_nids_in_collection = $query->execute();
 
@@ -101,8 +95,10 @@ class FlatBundle
     {
         $title = $node->getTitle();
 
-        $parent_nid = $node->get('flat_parent_nid_bundle')->value;
-        $parent_node = \Drupal::entityTypeManager()->getStorage('node')->load($parent_nid);
+        $parent_node = $node->get('flat_parent')->entity;
+        if (!$parent_node) {
+            return;
+        }
         if ($parent_node->hasField('flat_fid')) {
             $parent_fid = $parent_node->get('flat_fid')->value;
         } else {
@@ -133,8 +129,8 @@ class FlatBundle
 
     public static function validate_node($node)
     {
-        if ($node->getType() != 'flat_bundle') {
-            throw new \FlatBundleException("Wrong node type for data move");
+        if ($node->getEntityTypeId() != 'flat_bundle') {
+            throw new \FlatBundleException("Wrong entity type for data move");
         }
     }
 

@@ -1,16 +1,33 @@
 <?php
 
-use Drupal\flat_workspaces\FieldStorageDefinition;
+/**
+ * Setting up/tearing down of flat_nextcloud module
+ */
 
 /**
- * Implements hook_install
+ * Install the flat_nc_path base field on existing sites where the
+ * flat_bundle entity type is already installed, and remove the old
+ * node-based field config.
  */
-function flat_nextcloud_install() {}
+function flat_nextcloud_update_10001()
+{
+    $definitions = flat_nextcloud_entity_base_field_info(
+        \Drupal::entityTypeManager()->getDefinition('flat_bundle')
+    );
+    $update_manager = \Drupal::entityDefinitionUpdateManager();
+    if (!$update_manager->getFieldStorageDefinition('flat_nc_path', 'flat_bundle')) {
+        $update_manager->installFieldStorageDefinition(
+            'flat_nc_path',
+            'flat_bundle',
+            'flat_nextcloud',
+            $definitions['flat_nc_path']
+        );
+    }
 
-/**
- * Implements hook_uninstall
- *
- * Removes all nextcloud variables and deleted user entity fields
- *
- */
-function flat_nextcloud_uninstall() {}
+    if ($field = \Drupal::entityTypeManager()->getStorage('field_config')->load('node.flat_bundle.flat_nc_path')) {
+        $field->delete();
+    }
+    if ($storage = \Drupal::entityTypeManager()->getStorage('field_storage_config')->load('node.flat_nc_path')) {
+        $storage->delete();
+    }
+}

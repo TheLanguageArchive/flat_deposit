@@ -38,25 +38,53 @@ function flat_nextcloud_form_user_profile_form_alter(&$form, &$form_state, $form
 }
 
 /**
- * Implements hook_node_form_alter
+ * Implements hook_entity_base_field_info().
  *
- * create form elements for selecting a nextcloud folder as the source of the files to be added to the bundle
- *
+ * Adds the Nextcloud path field to flat_bundle staging entities.
  */
-function flat_nextcloud_form_node_form_alter(&$form, FormStateInterface $form_state, $form_id)
+function flat_nextcloud_entity_base_field_info(\Drupal\Core\Entity\EntityTypeInterface $entity_type)
 {
+    $fields = [];
+    if ($entity_type->id() === 'flat_bundle') {
+        $fields['flat_nc_path'] = \Drupal\Core\Field\BaseFieldDefinition::create('string')
+            ->setLabel(t('Nextcloud path'))
+            ->setSetting('max_length', 5000)
+            ->setDisplayOptions('form', ['type' => 'string_textfield', 'weight' => 20]);
+    }
+    return $fields;
+}
 
-    if ($form_id == 'node_flat_bundle_form' or $form_id == 'node_flat_bundle_edit_form') {
+/**
+ * Implements hook_form_FORM_ID_alter() for flat_bundle_add_form.
+ */
+function flat_nextcloud_form_flat_bundle_add_form_alter(&$form, FormStateInterface $form_state, $form_id)
+{
+    _flat_nextcloud_flat_bundle_form_alter($form, $form_state, $form_id);
+}
 
+/**
+ * Implements hook_form_FORM_ID_alter() for flat_bundle_edit_form.
+ */
+function flat_nextcloud_form_flat_bundle_edit_form_alter(&$form, FormStateInterface $form_state, $form_id)
+{
+    _flat_nextcloud_flat_bundle_form_alter($form, $form_state, $form_id);
+}
 
-        hide($form['flat_nc_path']);
+/**
+ * Create form elements for selecting a nextcloud folder as the source of the
+ * files to be added to the bundle.
+ */
+function _flat_nextcloud_flat_bundle_form_alter(&$form, FormStateInterface $form_state, $form_id)
+{
+    {
+
+        $form['flat_nc_path']['#access'] = FALSE;
         // also hide flat_ws_path, in case the workspaces module was installed but is not active
         if (isset($form['flat_ws_path'])) {
-            hide($form['flat_ws_path']);
+            $form['flat_ws_path']['#access'] = FALSE;
         }
 
         $form_state->loadInclude('flat_nextcloud', 'inc', 'inc/class.Nextcloud');
-        module_load_include('inc', 'node', 'node.pages');
         $form['nextcloud_navigation'] = \Nextcloud::get_container();
 
         // permission checks
@@ -93,9 +121,7 @@ function flat_nextcloud_form_node_form_alter(&$form, FormStateInterface $form_st
         }
 
         if (isset($form['nextcloud_navigation'])) {
-            $form_state->loadInclude('node', 'inc', 'node.pages');
-
-            hide($form['nextcloud_navigation']['field']['chosen_nc_path']);
+            $form['nextcloud_navigation']['field']['chosen_nc_path']['#access'] = FALSE;
 
             $node = $form_state->getFormObject()->getEntity();
             // add original path to values if node is edited and thus original path is already set.
@@ -266,24 +292,20 @@ function flat_nextcloud_data_move_actions($source_location, $target_location)
 }
 
 /**
- * Implements hook_node_presave()
+ * Implements hook_ENTITY_TYPE_presave() for flat_bundle.
  *
  * get value from flat_nc_path and set flat_original_path and flat_location to that value
  *
- * note! also gets called during node delete and metadata save, hence the extra checks
+ * note! also gets called during entity delete and metadata save, hence the extra checks
  *
  */
-function flat_nextcloud_node_presave($node)
+function flat_nextcloud_flat_bundle_presave(\Drupal\flat_deposit\Entity\FlatBundleInterface $bundle)
 {
-    if ($node instanceof \Drupal\node\NodeInterface) {
-        if ($node->bundle() === 'flat_bundle') {
-            $flat_source = $node->get('flat_source')->value;
-            if ($flat_source == 'cloud') {
-                $flat_nc_path = $node->get('flat_nc_path')->value;
-                $node->set('flat_original_path', $flat_nc_path);
-                $node->set('flat_location', $flat_nc_path);
-            }
-        }
+    $flat_source = $bundle->get('flat_source')->value;
+    if ($flat_source == 'cloud') {
+        $flat_nc_path = $bundle->get('flat_nc_path')->value;
+        $bundle->set('flat_original_path', $flat_nc_path);
+        $bundle->set('flat_location', $flat_nc_path);
     }
 }
 
