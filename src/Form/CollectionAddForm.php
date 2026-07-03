@@ -574,7 +574,6 @@ class CollectionAddForm extends FormBase
     $label = $form_state->getValue(['data', 'label']);
     $fid = $form_state->getValue(['data', 'fid']);
     //$target = 'islandora/object/' . $form_state->getValue(['data', 'fid']);
-    //create_collection_node($label, $uid, $fid);
 
     \Drupal::messenger()->addMessage(t('New collection item has been created'));
 

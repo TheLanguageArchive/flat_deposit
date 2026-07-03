@@ -29,10 +29,6 @@ function flat_deposit_theme($existing, $type, $theme, $path)
             ],
         ],
 
-        'flat_collection_form_table' => [
-            'render element' => 'form',
-        ],
-
         'flat_bundle_action_table' => [
             'render element' => 'form',
         ],
@@ -178,14 +174,9 @@ function flat_deposit_preprocess_block(&$variables)
 
 /**
  * Implements hook_form_alter().
- *
- * Prevent deletion of flat_collection in case there are active flat_bundle children.
  */
 function flat_deposit_form_alter(&$form, FormStateInterface $form_state, $form_id)
 {
-    // The "collection has active bundles" delete guard now lives in
-    // \Drupal\flat_deposit\Form\Entity\FlatCollectionDeleteForm.
-
     // Bootstrap button classes don't seem to get added to the generated CMDI forms. Adding them here.
     if (in_array($form_id, ['flat_deposit_bundle_enter_cmdi_form', 'flat_deposit_bundle_edit_cmdi_form', 'flat_deposit_bundle_update_cmdi_form', 'flat_collection_add_form', 'flat_collection_update_form'])) {
         flat_deposit_add_css_to_button_recursive($form['template_container']);

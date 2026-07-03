@@ -10,9 +10,8 @@ namespace Drupal\flat_deposit\Form;
 use Drupal\Core\Ajax\AjaxResponse;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
-use Drupal\file\Entity\File;
-use Drupal\Core\File\FileSystemInterface;
 use Drupal\Core\Ajax\RedirectCommand;
+use Drupal\user\Entity\User;
 
 use Symfony\Component\HttpFoundation\Request;
 
@@ -23,7 +22,7 @@ class CollectionUpdateForm extends FormBase
      */
     public function getFormId()
     {
-        return 'flat_collection_add_form';
+        return 'flat_collection_update_form';
     }
 
     public function buildForm(array $form, FormStateInterface $form_state, $fedoraObject = NULL)
@@ -134,13 +133,13 @@ class CollectionUpdateForm extends FormBase
 
         $form['Submit'] = array(
             '#type' => 'submit',
+            '#name' => 'submit',
             '#value' => t('Submit'),
             '#ajax' => array(
-                'callback' => 'flat_collection_update_form_ajax_handler',
+                'callback' => [$this, 'submitAjaxHandler'],
                 'wrapper' => 'flat_cmdi_form_wrapper',
                 'effect' => 'fade',
             ),
-            '#validate' => array('flat_collection_update_form_final_validate'),
         );
 
         //********************************************************************
@@ -194,46 +193,54 @@ class CollectionUpdateForm extends FormBase
         return $form;
     }
 
-    public function flat_collection_update_form_ajax_handler(&$form, &$form_state)
+    public function submitAjaxHandler(array &$form, FormStateInterface $form_state, Request $request)
     {
-        \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'Helpers/CMDI/CmdiTemplate/class.CmdiValueSyncer');
-        CmdiValueSyncer::sync($form, $form_state);
+        \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'Helpers/CMDI/CmdiPreset/class.CmdiValueSyncer');
+        \CmdiValueSyncer::sync($form, $form_state);
 
         return $form;
     }
 
-    //public function flat_collection_update_form_final_validate($form, &$form_state)
     public function validateForm(array &$form, FormStateInterface $form_state)
     {
+        // Only run the full validation and ingest when the Submit button was
+        // pressed, not for the AJAX add/remove buttons of the template form.
+        $triggeringElement = $form_state->getTriggeringElement();
+        if (null === $triggeringElement || !isset($triggeringElement['#name']) || $triggeringElement['#name'] !== 'submit') {
+            return $form;
+        }
+
         // stop validation if errors have previously occurred
-        if (form_get_errors()) {
+        if ($form_state->getErrors()) {
             return $form;
         }
 
         // Validate that selected profile is not empty
-        if ($form_state['values']['select_profile_name'] === '-- Select --') {
+        if ($form_state->getValue('select_profile_name') === '-- Select --') {
             $form_state->setErrorByName('select_profile_name', 'Please choose correct option');
             return $form;
         }
 
         // Validate if owner exists.
-        $owner = $form_state['values']['owner'];
-        if (!user_load_by_name($owner)) {
+        $owner = $form_state->getValue('owner');
+        if (!User::loadByName($owner)) {
             $form_state->setErrorByName('owner', t('Specified owner is unknown'));
             return $form;
         };
 
         // preparation
         \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'inc/class.FlatTuque');
+        \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'inc/class.FlatUtils');
+        \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'Helpers/CMDI/class.CmdiHandler');
 
-        $fid = $form_state['values']['data']['fid'];
+        $fid = $form_state->getValue(['data', 'fid']);
         $namespace = explode(':', $fid)[0];
-        $fidParent = FlatTuque::getIsPartOfCollection($fid);
+        $fidParent = \FlatTuque::getIsPartOfCollection($fid);
 
         //*******************//
         // Title Validations //
         //*******************//
-        $new_title = $form_state['values']['template_container']['elements']['title_field'][0];
+        $new_title = $form_state->getValue(['template_container', 'elements', 'title_field', 0]);
 
         // 1. Title uniqueness validation.
         // Gets fedoraObject->id of parent, uses this id to search all children (fObjects with isPartOfCollection attribute
@@ -244,7 +251,7 @@ class CollectionUpdateForm extends FormBase
         $old_title = $form['template_container']['elements']['title_field'][0]['#default_value'];
 
         if ($old_title !== $new_title) {
-            $values = FlatTuque::getChildrenLabels($fidParent);
+            $values = \FlatTuque::getChildrenLabels($fidParent);
 
             if ($values === false) {
                 $form_state->setErrorByName('title', t('Unable to validate that collection name is unique at this location'));
@@ -272,32 +279,38 @@ class CollectionUpdateForm extends FormBase
         // Generate Cmdi file//
         //*******************//
 
-        $profile = $form_state['values']['select_profile_name'];
+        $profile = $form_state->getValue('select_profile_name');
         $cmdiFile = $export_dir . '/' . $profile . '_' . uniqid() . '.cmdi';
-        $form_state['values']['cmdiFile'] = $cmdiFile;
+        $form_state->setValue('cmdiFile', $cmdiFile);
 
         \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'Helpers/CMDI/CmdiCreator/class.CmdiCreator');
-        \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'Helpers/CMDI/CmdiTemplate/class.CmdiValueExtractor');
+        \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'Helpers/CMDI/CmdiPreset/class.CmdiValueExtractor');
 
-        $templateName = $form_state['values']['select_profile_name'];
-        $owner = $form_state['values']['owner'];
-        $form_data = CmdiValueExtractor::extract($form_state);
+        $templateName = $profile;
+        $form_data = \CmdiValueExtractor::extract($form_state);
 
-        $creator = new CmdiCreator();
+        $creator = new \CmdiCreator();
 
         try {
             $creator->setCmdi($templateName, $form_data, $owner);
             $generatedCmdi = $creator->getCmdi();
-        } catch (CmdiCreatorException $e) {
+        } catch (\CmdiCreatorException $e) {
             $form_state->setErrorByName('error', $e->getMessage());
             return $form;
         }
 
-        // get original cmdi by datastream
-        $ds = islandora_datastream_load('CMD', $fid);
-        $originalCmdi = CmdiHandler::simplexml_load_cmdi_string($ds->content);
+        // Load the original CMDI of this collection from its media file (the
+        // former CMD datastream), so that the MdSelfLink and the Resources
+        // section are preserved in the updated metadata.
+        $nid = \Drupal::routeMatch()->getParameter('node')->id();
+        $cmdi_path = \FlatUtils::getCmdiFile($nid);
+        $originalCmdi = $cmdi_path ? \CmdiHandler::simplexml_load_cmdi_file($cmdi_path) : null;
+        if (!$originalCmdi) {
+            $form_state->setErrorByName('error', t('Unable to load the existing CMDI metadata of this collection'));
+            return $form;
+        }
         // add resource Section to updated components
-        $newlyGeneratedCmdi = CmdiHandler::simplexml_load_cmdi_string($generatedCmdi->asXML());
+        $newlyGeneratedCmdi = \CmdiHandler::simplexml_load_cmdi_string($generatedCmdi->asXML());
         $newlyGeneratedCmdi->addResourceSectionToComponents($originalCmdi);
 
         // merge original cmdi and and edited components section
@@ -334,60 +347,43 @@ class CollectionUpdateForm extends FormBase
         \Drupal::moduleHandler()->loadInclude('flat_deposit', 'php', 'Helpers/IngestService/IngestClient');
 
         try {
-            $ingest_client = new IngestClient($sipType, $owner, $cmdiFile, $fidParent, $test, $namespace);
-        } catch (IngestServiceException $exception) {
+            $ingest_client = new \IngestClient($sipType, $owner, $cmdiFile, $fidParent, $test, $namespace);
+        } catch (\IngestServiceException $exception) {
             $form_state->setErrorByName('debug', $exception->getMessage());
             return $form;
         }
 
         $options = [];
-        $options['policy'] = $form_state['values']['select_policy'];
+        $options['policy'] = $form_state->getValue('select_policy');
         $options['content_type'] = 'flat_collection';
-        $options['visibility'] = $form_state['values']['visibility'];
+        $options['visibility'] = $form_state->getValue('visibility');
 
         $fid = $ingest_client->requestSipIngest($options);
 
-        $fObject = islandora_object_load($fid);
+        /**
+         * @FIXME implement fetching the updated object from the repository
+         * after the SIP update flow works (islandora_object_load() is gone).
+         */
+        $fObject = ['label' => $new_title, 'owner' => $owner, 'fid' => (string) $fid];
 
         if (!$fObject) {
-            $form_state->setErrorByName('error', t('Check of FID for new collection item did not reveal valid data. Error message:' . $fid));
+            $form_state->setErrorByName('error', t('Check of FID for updated collection item did not reveal valid data. Error message:' . $fid));
             return $form;
         }
 
-        $form_state['values']['data']['fid'] = (string) $fid;
-        $form_state['values']['data']['label'] = $fObject->label;
-        $form_state['values']['data']['owner'] = $fObject->owner;
-
-        // Ingest succeeded, in case the title has changed we need to modify the title of any existing Drupal node for this collection ("My Collections" entries for all users)
-
-        if ($old_title !== $new_title) {
-            $ids = \Drupal::entityQuery('flat_collection')
-                ->accessCheck(FALSE)
-                ->condition('flat_fid', $fid, '=')
-                ->execute();
-
-            $storage = \Drupal::entityTypeManager()->getStorage('flat_collection');
-            foreach ($storage->loadMultiple($ids) as $collection_entity) {
-                $collection_entity->set('title', $new_title);
-                $collection_entity->save();
-            }
-        }
+        $form_state->setValue(['data', 'fid'], $fObject['fid']);
+        $form_state->setValue(['data', 'label'], $fObject['label']);
+        $form_state->setValue(['data', 'owner'], $fObject['owner']);
 
         return $form;
     }
 
     /**
-     * Updates flat_collection node and redirects to parent node.
-     *
+     * Confirms the collection update and redirects to the parent node.
      */
     public function submitForm(array &$form, FormStateInterface $form_state)
     {
-        $owner = user_load_by_name($form_state->getValue(['data', 'owner']));
-        $uid = $owner->uid;
-        $label = $form_state->getValue(['data', 'label']);
-        $fid = $form_state->getValue(['data', 'fid']);
         //$target = 'islandora/object/' . $form_state->getValue(['data', 'fid']);
-        //create_collection_node($label, $uid, $fid);
 
         \Drupal::messenger()->addMessage(t('Collection has been updated'));
 

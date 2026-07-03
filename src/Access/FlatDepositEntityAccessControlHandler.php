@@ -8,8 +8,8 @@ use Drupal\Core\Entity\EntityInterface;
 use Drupal\Core\Session\AccountInterface;
 
 /**
- * Access control handler shared by the flat_bundle, flat_collection and
- * flat_report entity types.
+ * Access control handler shared by the flat_bundle and flat_report entity
+ * types.
  *
  * Replaces the former hook_node_access() implementation: deposit staging
  * content and reports are visible and editable only to their owner and to

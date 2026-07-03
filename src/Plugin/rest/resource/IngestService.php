@@ -53,32 +53,26 @@ class IngestService extends ResourceBase
 
         // Info from Post request. The key is still named 'nid' for backward
         // compatibility with existing callers (see send_request() in
-        // inc/flat_bundle_action_helpers.inc); it now holds a flat_bundle or
-        // flat_collection entity ID.
+        // inc/flat_bundle_action_helpers.inc); it now holds a flat_bundle
+        // entity ID. Collection ingests do not pass through this endpoint:
+        // they are sent to the Doorkeeper directly by the collection forms.
         $nid = $data['nid'];
         $test = $data['test'];
 
         // transform parameter test
         $test = ($test == 'Validate bundle') ? TRUE : FALSE;
 
-        // Load the staging entity: bundles first, collections as fallback.
         $node = \Drupal::entityTypeManager()->getStorage('flat_bundle')->load($nid);
-        if ($node) {
-            $sipType = 'Bundle';
-        } else {
-            $node = \Drupal::entityTypeManager()->getStorage('flat_collection')->load($nid);
-            $sipType = 'Collection';
-        }
+        $sipType = 'Bundle';
 
         if (!$node) {
             return new \Drupal\rest\ResourceResponse(['error' => 'Staging entity not found'], 404);
         }
 
         // SECURITY: authorise the *authenticated* caller against this entity.
-        // The deposit/ingest staging entities (flat_bundle/flat_collection)
-        // are owned by their depositor, so require ownership (which passes
-        // administrators and the superuser). Never trust an identity supplied
-        // in the request body.
+        // The flat_bundle staging entities are owned by their depositor, so
+        // require ownership (which passes administrators and the superuser).
+        // Never trust an identity supplied in the request body.
         $current_user = \Drupal::currentUser();
         if (!$this->accountOwnsEntity($node, $current_user)) {
             throw new \Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException('You do not have permission to ingest this bundle.');

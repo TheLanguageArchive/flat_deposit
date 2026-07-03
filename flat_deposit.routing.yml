@@ -1,15 +1,3 @@
-flat_deposit.activate_collection:
-  path: '/node/{node}/activate-collection'
-  defaults:
-    _title: 'Activate'
-    _controller: '\Drupal\flat_deposit\Controller\CollectionController::activateCollection'
-  requirements:
-    _custom_access: '\Drupal\flat_deposit\Controller\CollectionController::activateCollectionCheckAccess'
-  options:
-    parameters:
-      node:
-        type: 'entity:node'
-
 flat_deposit.add_collection:
   path: '/node/{node}/add-collection'
   defaults:

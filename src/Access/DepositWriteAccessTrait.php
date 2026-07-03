@@ -45,8 +45,7 @@ trait DepositWriteAccessTrait {
    * Whether $account owns $entity, or may write anywhere (admins, superuser
    * and configured write-bypass roles always pass).
    *
-   * Applies to any owned entity (flat_bundle, flat_collection, flat_report,
-   * nodes).
+   * Applies to any owned entity (flat_bundle, flat_report, nodes).
    */
   protected function accountOwnsEntity(EntityOwnerInterface $entity, AccountInterface $account): bool {
     if ($this->accountCanWriteAnywhere($account)) {

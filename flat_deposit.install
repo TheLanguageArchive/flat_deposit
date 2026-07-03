@@ -69,8 +69,12 @@ function flat_deposit_schema()
 }
 
 /**
- * Install the flat_bundle, flat_collection and flat_report entity types and
- * remove the node types and field config they replace.
+ * Install the flat_bundle and flat_report entity types and remove the node
+ * types and field config they replace.
+ *
+ * The former flat_collection node type is removed without a replacement:
+ * collections are ingested into Fedora directly (via the Doorkeeper) and
+ * appear as islandora_object nodes, so no staging entity is needed.
  */
 function flat_deposit_update_10001()
 {
@@ -78,7 +82,7 @@ function flat_deposit_update_10001()
     $entity_type_manager = \Drupal::entityTypeManager();
     $entity_type_manager->clearCachedDefinitions();
 
-    foreach (['flat_bundle', 'flat_collection', 'flat_report'] as $entity_type_id) {
+    foreach (['flat_bundle', 'flat_report'] as $entity_type_id) {
         if (!$update_manager->getEntityType($entity_type_id)) {
             $update_manager->installEntityType($entity_type_manager->getDefinition($entity_type_id));
         }
