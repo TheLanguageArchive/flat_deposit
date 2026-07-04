@@ -11,6 +11,7 @@ use Drupal\Core\Ajax\AjaxResponse;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Ajax\RedirectCommand;
+use Drupal\flat_deposit\Helper\FlatTuque;
 
 use Symfony\Component\HttpFoundation\Request;
 
@@ -39,13 +40,23 @@ class CollectionAddForm extends FormBase
     // drupal_set_title(t('Add Collection'));
 
 
+    $raw_input = $form_state->getUserInput() ?: [];
+
     // Set selected profile as this is updated on every AJAX request
     if ($form_state->hasValue(['select_profile_name'])) {
       $form_state->set(['selected'], $form_state->getValue(['select_profile_name']));
     }
+    elseif (!empty($raw_input['select_profile_name'])) {
+      // On the submission request buildForm() runs before input is mapped to
+      // values, and the form cache may be disabled (flat_browser embeds this
+      // form with a fresh FormState). Fall back to the raw user input so the
+      // template elements are part of the form and their submitted values
+      // are processed.
+      $form_state->set(['selected'], $raw_input['select_profile_name']);
+    }
 
     // unset saved 'ajax_select' value if the ajax_select-button is unselected, the saved value of this button is empty and no button has been clicked
-    if (!$form_state->hasValue(['select_profile_name']) && !empty($form_state->get(['selected'])) && null === $triggeringElement) {
+    if (!$form_state->hasValue(['select_profile_name']) && empty($raw_input['select_profile_name']) && !empty($form_state->get(['selected'])) && null === $triggeringElement) {
       $form_state->set(['selected'], '');
     }
 
@@ -204,11 +215,27 @@ class CollectionAddForm extends FormBase
       ],
     ];
 
+    // Hidden data about the parent collection: the islandora_object node the
+    // add-collection route was invoked on (passed in by
+    // CollectionController::addCollection()).
+    $parent_pid = NULL;
+    $parent_nid = NULL;
+    if ($fedoraObject instanceof \Drupal\node\NodeInterface) {
+      $parent_nid = $fedoraObject->id();
+      if ($fedoraObject->hasField('field_pid') && !$fedoraObject->get('field_pid')->isEmpty()) {
+        $parent_pid = $fedoraObject->get('field_pid')->value;
+      }
+      else {
+        \Drupal::messenger()->addWarning(t('The parent collection %title has no PID (field_pid); the DoorKeeper will not be able to attach the new collection to it.', ['%title' => $fedoraObject->label()]));
+      }
+    }
+
     // attach hidden data
     $form['data'] = [
       '#type' => 'value',
       '#value' => [
-        'fid' => 'entity:node/10:en', //$fedoraObject->id
+        'fid' => $parent_pid,
+        'parent_nid' => $parent_nid,
       ],
     ];
 
@@ -315,7 +342,6 @@ class CollectionAddForm extends FormBase
       $form_state->set(['selected'], '');
     }
 
-    \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'inc/class.FlatTuque');
     // Form Validation setup
     $owner = $form_state->getValue(['owner']);
     $namespace = $form_state->getValue(['namespace']);
@@ -330,9 +356,8 @@ class CollectionAddForm extends FormBase
     $cmdiFile = $export_dir . '/' . $profile . '_' . uniqid() . '.cmdi';
     $form_state->setValue(['cmdiFile'], $cmdiFile);
 
-    // @TODO get fid from node once it's added as a property
-    //$fid = $form_state->getValue(['data', 'fid']);
-    $fid = 'lat:12345678';
+    // PID of the parent collection node, set in buildForm().
+    $fid = $form_state->getValue(['data', 'fid']);
     // stop validation if errors have previously occurred
     if ($form_state->getErrors()) {
       return $form;
@@ -349,7 +374,7 @@ class CollectionAddForm extends FormBase
     }
 
     // Validate if owner exists.
-    if (!user_load_by_name($owner)) {
+    if (!\Drupal::entityTypeManager()->getStorage('user')->loadByProperties(['name' => $owner])) {
 
       $form_state->setErrorByName('owner', t('Specified owner is unknown'));
       return $form;
@@ -380,7 +405,7 @@ class CollectionAddForm extends FormBase
         $title = $form_state->getValue(['template_container', 'elements', 'title_field', 0]);
 
         // 1. Validate that no other collection at same collection with very similar name exists
-        $values = \FlatTuque::getChildrenLabels($fid);
+        $values = FlatTuque::getChildrenLabels($fid);
 
         if ($values === false) {
           $form_state->setErrorByName('title', t('Unable to validate that collection name is unique at this location'));
@@ -464,7 +489,7 @@ class CollectionAddForm extends FormBase
         $template_xml = simplexml_load_file($profile_filename);
         $template_name = (string)$template_xml->xpath('/profileToDrupal/header/template_name')[0];
         $title_field = (string)$template_xml->xpath('/profileToDrupal/items/item[@id="title_field"]/@name')[0];
-        $values = \FlatTuque::getChildrenLabels($fid);
+        $values = FlatTuque::getChildrenLabels($fid);
         $title = (string)$cmdi->xpath("/cmd:CMD/cmd:Components/cmd:$template_name/cmd:$title_field")[0];
         if (!$title) {
           //let's try without namespace
@@ -549,10 +574,10 @@ class CollectionAddForm extends FormBase
     $fid = $ingest_client->requestSipIngest($options);
 
     /**
-     * @FIXME implement fetching object from islandora after sip works
+     * @FIXME implement fetching the new object from the repository once the
+     * DoorKeeper hand-off is wired up (islandora_object_load() is gone).
      */
-    $fObject = ['label' => 'testCollection', 'owner' => 'admin', 'fid' => 'lat:12345678'];
-    // $fObject = islandora_object_load($fid);
+    $fObject = ['label' => $title, 'owner' => $owner, 'fid' => (string) $fid];
 
     if (!$fObject) {
       $form_state->setErrorByName('error', t('Check of FID for new collection item did not reveal valid data. Error message:' . $fid));
@@ -568,11 +593,6 @@ class CollectionAddForm extends FormBase
 
   public function submitForm(array &$form, FormStateInterface $form_state)
   {
-
-    $owner = user_load_by_name($form_state->getValue(['data', 'owner']));
-    $uid = $owner->uid;
-    $label = $form_state->getValue(['data', 'label']);
-    $fid = $form_state->getValue(['data', 'fid']);
     //$target = 'islandora/object/' . $form_state->getValue(['data', 'fid']);
 
     \Drupal::messenger()->addMessage(t('New collection item has been created'));

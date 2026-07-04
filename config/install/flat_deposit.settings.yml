@@ -16,7 +16,7 @@ flat_deposit_ingest_service:
   host_name: 'localhost'
   host_scheme: 'http'
   java_home: '/usr/lib/jvm/java-8-openjdk-amd64'
-  bag_exe: '/usr/local/bin/bagit-4.9.0/bin/bag'
+  bag_exe: '/usr/bin/bagit.py'
   bag_dir: '/var/www/drupal/web/sites/default/files/private/flat_deposit/bags'
   sword_tmp_dir: '/var/www/drupal/web/sites/default/files/private/flat_deposit/sword/tmp'
   log_errors: true

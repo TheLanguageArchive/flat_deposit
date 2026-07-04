@@ -236,7 +236,8 @@ class CmdiHandler extends SimpleXMLElement
      *
      * @param $xml SimpleXMLElement cmdi xml file
      *
-     * @param $parent_pid String fedora identifier of the parent
+     * @param $parent_pid String FLAT identifier of the parent, as stored in
+     *   the parent node's field_pid (e.g. "lat_12345_comic_green_hornet").
      */
     public function addIsPartOfProperty($parent_pid)
     {
@@ -247,7 +248,18 @@ class CmdiHandler extends SimpleXMLElement
             $this->children('cmd', TRUE)->Resources->addChild('IsPartOfList');
         }
 
-        $this->children('cmd', TRUE)->Resources->IsPartOfList->addChild('IsPartOf', $parent_pid);
+        // The DoorKeeper resolves the parent via the lat:flatURI attribute
+        // (the exact FLAT PID) and/or the handle in the element value
+        // ("hdl:<prefix>/<suffix>"). Derive the handle from the PID where the
+        // "<ns>_<prefix>_<suffix>" pattern allows it; fall back to the raw
+        // PID otherwise.
+        $handle = $parent_pid;
+        if (preg_match('/^[a-z]+[_:]([0-9A-Za-z]+)_(.+)$/', $parent_pid, $matches)) {
+            $handle = 'hdl:' . $matches[1] . '/' . $matches[2];
+        }
+
+        $is_part_of = $this->children('cmd', TRUE)->Resources->IsPartOfList->addChild('IsPartOf', $handle);
+        $is_part_of->addAttribute('lat:flatURI', $parent_pid, 'http://lat.mpi.nl/');
     }
 
     /**

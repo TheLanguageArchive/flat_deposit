@@ -10,6 +10,7 @@ namespace Drupal\flat_deposit\Form;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Render\Markup;
+use Drupal\flat_deposit\Helper\BundleActionHelper;
 
 /**
  * Bundle Actions block form
@@ -135,23 +136,20 @@ class BundleActionsBlockForm extends FormBase
     public function flat_bundle_action_form_validate_validate(array &$form, FormStateInterface &$form_state)
     {
 
-        $form_state->loadInclude('flat_deposit', 'inc', 'inc/flat_bundle_action_helpers');
-
         $node = \Drupal::routeMatch()->getParameter('flat_bundle');
         $nid = $node->id();
         $path = $node->get('flat_location')->value;
-        $parent_is_known = parent_is_known($nid);
-        $has_cmdi = has_cmdi($nid);
-        $valid_xml = is_valid_xml($nid, $has_cmdi);
-        //$good_name = has_correct_filename($nid); filename here not relevant, only in SIP that is offered to doorkeeper
-        $file_exists = bundle_file_exists($nid);
-        $user_has_permissions = user_has_permissions($nid);
-        $max_files_exceeded = bundle_max_files_exceeded($nid);
-        $max_file_size_exceeded = bundle_max_file_size_exceeded($nid);
-        $invalid_file_names = bundle_invalid_file_names($nid);
-        $invalid_file_extensions = bundle_invalid_file_extensions($nid);
-        $has_new_or_deleted_files = (bundle_new_files($nid) or bundle_deleted_files($nid));
-        $has_subfolders = bundle_has_subfolders($nid);
+        $parent_is_known = BundleActionHelper::parent_is_known($nid);
+        $has_cmdi = BundleActionHelper::has_cmdi($nid);
+        $valid_xml = BundleActionHelper::is_valid_xml($nid, $has_cmdi);
+        $file_exists = BundleActionHelper::bundle_file_exists($nid);
+        $user_has_permissions = BundleActionHelper::user_has_permissions($nid);
+        $max_files_exceeded = BundleActionHelper::bundle_max_files_exceeded($nid);
+        $max_file_size_exceeded = BundleActionHelper::bundle_max_file_size_exceeded($nid);
+        $invalid_file_names = BundleActionHelper::bundle_invalid_file_names($nid);
+        $invalid_file_extensions = BundleActionHelper::bundle_invalid_file_extensions($nid);
+        $has_new_or_deleted_files = (BundleActionHelper::bundle_new_files($nid) or BundleActionHelper::bundle_deleted_files($nid));
+        $has_subfolders = BundleActionHelper::bundle_has_subfolders($nid);
 
         $max_number_files = \Drupal::config('flat_deposit.settings')->get('flat_deposit_ingest_service')['max_ingest_files'];
         $max_size = \Drupal::config('flat_deposit.settings')->get('flat_deposit_ingest_service')['max_file_size'];
@@ -201,9 +199,9 @@ class BundleActionsBlockForm extends FormBase
             $md_type = 'existing';
         }
         if ($md_type == 'import') {
-            $has_flat_uri = has_flat_uri($nid);
+            $has_flat_uri = BundleActionHelper::has_flat_uri($nid);
             if (!$has_flat_uri) {
-                $files_mismatch = bundle_files_mismatch($nid);
+                $files_mismatch = BundleActionHelper::bundle_files_mismatch($nid);
             } else {
                 $files_mismatch = FALSE;
             }
@@ -293,7 +291,7 @@ class BundleActionsBlockForm extends FormBase
                 //$debug = isset($form_state['values']['serial']) ? $form_state['values']['serial'] : false;
                 $debug = false;
 
-                send_request($nid, $action, $debug);
+                BundleActionHelper::send_request($nid, $action, $debug);
 
                 $processed = ($node->flat_bundle_status->value == 'valid') ? 'archived' : 'validated';
 

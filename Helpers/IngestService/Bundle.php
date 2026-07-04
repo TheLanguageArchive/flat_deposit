@@ -6,6 +6,7 @@
 use Drupal\file\Entity\File;
 use Drupal\flat_deposit\Entity\FlatBundle;
 use Drupal\flat_deposit\Entity\FlatReport;
+use Drupal\flat_deposit\Helper\FlatBundleHelper;
 
 class Bundle extends SIP
 {
@@ -127,9 +128,7 @@ class Bundle extends SIP
             return TRUE;
         }
 
-        \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'inc/class.FlatBundle');
-
-        $move = \FlatBundle::moveBundleData($this->node, 'data', 'freeze');
+        $move = FlatBundleHelper::moveBundleData($this->node, 'data', 'freeze');
 
         $this->node->set('flat_location', $move);
         $this->node->save();
@@ -140,7 +139,7 @@ class Bundle extends SIP
 
         if (!is_null($this->node->get('flat_cmdi_file')->value)) {
 
-            $move = \FlatBundle::moveBundleData($this->node, 'metadata', 'freeze');
+            $move = FlatBundleHelper::moveBundleData($this->node, 'metadata', 'freeze');
 
             if (!$move) {
                 throw new \IngestServiceException('Unable to move bundle metadata to freeze');
@@ -361,10 +360,8 @@ class Bundle extends SIP
         $this->logging('Starting customRollback');
 
         // bundles need to unfreeze (if frozen) during rollback
-        \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'inc/class.FlatBundle');
-
-        $move = \FlatBundle::moveBundleData($this->node, 'data', 'unfreeze');
-        $move = \FlatBundle::moveBundleData($this->node, 'metadata', 'unfreeze');
+        $move = FlatBundleHelper::moveBundleData($this->node, 'data', 'unfreeze');
+        $move = FlatBundleHelper::moveBundleData($this->node, 'metadata', 'unfreeze');
 
         // inform the depositor of the failure
         $this->createReport(FALSE, $message);

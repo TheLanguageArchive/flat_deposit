@@ -52,10 +52,11 @@ class IngestService extends ResourceBase
         }
 
         // Info from Post request. The key is still named 'nid' for backward
-        // compatibility with existing callers (see send_request() in
-        // inc/flat_bundle_action_helpers.inc); it now holds a flat_bundle
-        // entity ID. Collection ingests do not pass through this endpoint:
-        // they are sent to the Doorkeeper directly by the collection forms.
+        // compatibility with existing callers (see
+        // Helper\BundleActionHelper::send_request()); it now holds a
+        // flat_bundle entity ID. Collection ingests do not pass through this
+        // endpoint: they are sent to the Doorkeeper directly by the
+        // collection forms.
         $nid = $data['nid'];
         $test = $data['test'];
 
@@ -95,11 +96,17 @@ class IngestService extends ResourceBase
             $cmdi_url = '';
         }
 
-        // get fedora ID of the parent collection (islandora_object node)
+        // get FLAT PID of the parent collection (islandora_object node), used
+        // by the SIP as the IsPartOf target so the DoorKeeper attaches the
+        // bundle under the right collection.
         $collection_node = $node->get('flat_parent')->entity;
-        // @TODO get actual flat_fid once it is added as a property of the collection node
-        //$collection_fid = $collection_node->get('flat_fid')->value;
-        $collection_fid = "lat:12345";
+        $collection_fid = '';
+        if ($collection_node && $collection_node->hasField('field_pid') && !$collection_node->get('field_pid')->isEmpty()) {
+            $collection_fid = $collection_node->get('field_pid')->value;
+        }
+        if (!$collection_fid) {
+            return new \Drupal\rest\ResourceResponse(['error' => 'Parent collection has no PID (field_pid); cannot determine IsPartOf target'], 400);
+        }
 
         // instantiate client
         \Drupal::moduleHandler()->loadInclude('flat_deposit', 'php', 'Helpers/IngestService/IngestClient');

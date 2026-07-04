@@ -38,9 +38,9 @@ class CollectionController extends ControllerBase
             ->addCacheTags(['node:' . $node->id(), 'flat_permissions_policy:' . $node->id()]);
     }
 
-    public function addCollection()
+    public function addCollection(Node $node)
     {
-        $form = \Drupal::formBuilder()->getForm('Drupal\flat_deposit\Form\CollectionAddForm');
+        $form = \Drupal::formBuilder()->getForm('Drupal\flat_deposit\Form\CollectionAddForm', $node);
 
         return $form;
     }

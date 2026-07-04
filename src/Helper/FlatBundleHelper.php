@@ -1,17 +1,16 @@
 <?php
 
+namespace Drupal\flat_deposit\Helper;
+
 use Drupal\Core\File\FileSystemInterface;
 use Drupal\file\Entity\File;
 
 /**
+ * Naming validation and staging-data moves for flat_bundle entities.
  *
+ * Replaces the former global \FlatBundle class from inc/class.FlatBundle.inc.
  */
-
-class FlatBundleException extends Exception
-{
-}
-
-class FlatBundle
+class FlatBundleHelper
 {
 
     /**
@@ -54,11 +53,10 @@ class FlatBundle
         return TRUE;
     }
 
-
     /**
      * Moves bundle data and meta data to new location. This can be a different collection or the freeze location
      *
-     * @param stdClass $node drupal flat_bundle node.
+     * @param \Drupal\flat_deposit\Entity\FlatBundleInterface $node the flat_bundle staging entity.
      *
      * @param string $data_type type of data to be moved: 'metadata' or 'data'.
      *
@@ -68,9 +66,6 @@ class FlatBundle
      */
     public static function moveBundleData($node, $data_type, $move_direction)
     {
-
-        // $wrapper = entity_metadata_wrapper('node', $node);
-
         try {
             self::validate_node($node);
             $source_location = self::set_original_location($node, $data_type);
@@ -79,7 +74,7 @@ class FlatBundle
             self::validate_target($node, $data_type, $source_location, $target_location);
             self::validate_naming($node);
             $new_location = self::move_data($node, $data_type, $source_location, $target_location);
-        } catch (\FlatBundleException $exception) {
+        } catch (FlatBundleException $exception) {
             trigger_error($exception->getMessage(), E_USER_WARNING);
             return FALSE;
         }
@@ -105,11 +100,10 @@ class FlatBundle
             return;
         }
 
-        \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', '/inc/class.FlatUtils');
-        $values = \FlatUtils::getChildrenTitles($parent_fid);
+        $values = FlatUtils::getChildrenTitles($parent_fid);
 
         if (in_array(strtoupper($title), array_unique(array_map('strtoupper', $values)))) {
-            throw new \FlatBundleException("A collection or bundle with the same or very similar name already exists at this location in the archive. Please use a different name.");
+            throw new FlatBundleException("A collection or bundle with the same or very similar name already exists at this location in the archive. Please use a different name.");
         }
     }
 
@@ -126,11 +120,10 @@ class FlatBundle
         }
     }
 
-
     public static function validate_node($node)
     {
         if ($node->getEntityTypeId() != 'flat_bundle') {
-            throw new \FlatBundleException("Wrong entity type for data move");
+            throw new FlatBundleException("Wrong entity type for data move");
         }
     }
 
@@ -151,14 +144,8 @@ class FlatBundle
     // generate new target path
     public static function set_target_location($node, $data_type, $move_direction)
     {
-
         if ($data_type == 'metadata') {
             $base = ($move_direction == 'freeze') ? 'freeze://metadata' : "metadata://";
-            /*
-            $new_location = "$base/$tail/";
-
-            $new_location .= 'record.cmdi';
-*/
             $new_location = $base . '/' . $node->id() . '/record.cmdi';
 
             // data handling
@@ -167,9 +154,6 @@ class FlatBundle
 
                 // freeze location is standard the same for all
                 $base = 'freeze://data';
-                /*
-                $new_location = "$base/$tail/";
-                */
                 $new_location = $base . '/' . $node->id();
             } else {
 
@@ -182,10 +166,7 @@ class FlatBundle
                 } else {
 
                     // if unfrozen flat_bundle with local MPI_workspace resources is frozen move to freeze location
-                    $base =  'external://';
-                    /*
-                    $new_location = "$base/$tail/";
-                    */
+                    $base = 'external://';
                     $new_location = $base . '/' . $node->id();
                 }
             }
@@ -200,14 +181,13 @@ class FlatBundle
 
         if ($source == 'local' && $data_type == 'data') {
 
-            #module_load_include('inc','flat_deposit','inc/class.Workspaces');
-            // todo implement validation
+            // todo implement validation via flat_workspaces
 
         } else {
 
             // Validate that the files' original location is correct
             if (!file_exists($dir)) {
-                throw new \FlatBundleException("Source directory does not exist");
+                throw new FlatBundleException("Source directory does not exist");
             }
         }
     }
@@ -225,7 +205,7 @@ class FlatBundle
 
             // check that target path/file is not existing
             if (file_exists($target_location)) {
-                throw new \FlatBundleException("Target location already exists");
+                throw new FlatBundleException("Target location already exists");
             }
 
             // check that target path/file can be placed within parent directory
@@ -236,14 +216,14 @@ class FlatBundle
                 $check = \Drupal::service("file_system")->mkdir($collection_dir, NULL, TRUE);
 
                 if (!$check) {
-                    throw new \FlatBundleException("Unable to create folder at target original_location");
+                    throw new FlatBundleException("Unable to create folder at target original_location");
                 }
             }
 
             if ($node->get('flat_source')->value != 'local') {
 
                 if (!is_writable($collection_dir)) {
-                    throw new \FlatBundleException("Unable to write at target location");
+                    throw new FlatBundleException("Unable to write at target location");
                 }
             }
         }
@@ -268,59 +248,33 @@ class FlatBundle
                 $original_metadata_uri = $cmdi_file->getFileUri();
             }
 
-            //$metadata_file_info    = $node->flat_cmdi_file->value;
-            //$original_metadata_uri = $metadata_file_info['uri'];
-
-            //$file = file_load($metadata_file_info['fid']);
-
-            //$new_file = file_move($cmdi_file, $target_location, FILE_EXISTS_REPLACE);
             $new_file = \Drupal::service('file_system')->move($original_metadata_uri, $target_location, FileSystemInterface::EXISTS_REPLACE);
 
             if (!$new_file) {
-                throw new \FlatBundleException("Unable to move metadata to new target original_location");
+                throw new FlatBundleException("Unable to move metadata to new target original_location");
             }
 
-            // for some unknown reason flat_location and flat_original_path are messed up by attaching the newly created cmdi file, so we need to restore it
-            $flat_location_original = $node->get('flat_location')->value; //$node->flat_location->value;
-            $flat_original_path_original = $node->get('flat_original_path')->value; //$node->flat_original_path->value;
-
-            // Change node information
             $cmdi_file->setFileuri($target_location);
             $cmdi_file->save();
-
-            //$node = \Drupal::entityTypeManager()->getStorage('node')->load($node->id());
-            //$node->set('flat_location', $flat_location_original);
-            //$node->set('flat_original_path', $flat_original_path_original);
-            //$node->save();
 
             if (self::is_dir_empty($original_metadata_uri)) {
                 \Drupal::service('file_system')->rmdir($original_metadata_uri);
             }
         } else {
 
-            $moved = \Drupal::service('file_system')
+            \Drupal::service('file_system')
                 ->move($source_location, $target_location, FileSystemInterface::EXISTS_REPLACE);
-            //$moved = rename(drupal_realpath($source_location), drupal_realpath($target_location)); // Unfortunately, rename does not return true on success
 
             // hook for additional actions after move
-            $actions = \Drupal::moduleHandler()->invokeAll('data_move_actions', [$source_location, $target_location]);
+            \Drupal::moduleHandler()->invokeAll('data_move_actions', [$source_location, $target_location]);
 
             if (!file_exists($target_location)) {
-                throw new \FlatBundleException("Unable to move data to freeze original_location");
+                throw new FlatBundleException("Unable to move data to freeze original_location");
             }
-
-            // Change node information
-            //$node = \Drupal::entityTypeManager()->getStorage('node')->load($node->id());
-            //$node = Node::load($node->id());
-            //$node->set('flat_location', $target_location); //$node->flat_location->value = $target_location;
-            //$node->save();
-
-            //$saved_location = $node->get('flat_location')->value;
         }
 
         return $target_location;
     }
-
 
     public static function is_dir_empty($dir)
     {

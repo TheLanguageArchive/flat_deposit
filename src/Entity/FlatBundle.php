@@ -7,6 +7,7 @@ use Drupal\Core\Entity\EntityChangedTrait;
 use Drupal\Core\Entity\EntityStorageInterface;
 use Drupal\Core\Entity\EntityTypeInterface;
 use Drupal\Core\Field\BaseFieldDefinition;
+use Drupal\flat_deposit\Helper\FlatBundleHelper;
 use Drupal\user\EntityOwnerTrait;
 
 /**
@@ -114,8 +115,6 @@ class FlatBundle extends ContentEntityBase implements FlatBundleInterface {
   public static function preDelete(EntityStorageInterface $storage, array $entities) {
     parent::preDelete($storage, $entities);
 
-    \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'inc/class.FlatBundle');
-
     foreach ($entities as $entity) {
       if ($entity->getStatus() === self::STATUS_ARCHIVED) {
         continue;
@@ -123,7 +122,7 @@ class FlatBundle extends ContentEntityBase implements FlatBundleInterface {
 
       // Unfreeze data so externally sourced data returns to its origin.
       if ($entity->getLocation()) {
-        \FlatBundle::moveBundleData($entity, 'data', 'unfreeze');
+        FlatBundleHelper::moveBundleData($entity, 'data', 'unfreeze');
       }
 
       // Remove the metadata directory of this bundle. Use the owner (not the

@@ -241,22 +241,30 @@ abstract class SIP
 
         $bagit_executable = \Drupal::config('flat_deposit.settings')->get('flat_deposit_ingest_service')['bag_exe'];
 
-        $command = $bagit_executable . ' --md5 --quiet ' . '"' . $this->frozenSipDir .  '"';
+        // php-fpm runs with a cleared environment (clear_env = yes), so
+        // exec() children get no PATH; set one explicitly so interpreter
+        // shebangs (#!/usr/bin/env ...) and the tools used by the scripts
+        // resolve.
+        $env_path = 'PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin ';
+
+        $command = $env_path . $bagit_executable . ' --md5 --quiet ' . '"' . $this->frozenSipDir .  '" 2>&1';
 
         exec($command, $output, $return);
 
         if ($return) {
 
+            $this->logging("createBag: '$command' failed (exit $return): " . implode("\n", $output));
             $message = 'Error making bag';
             throw new \IngestServiceException($message);
         }
 
         // create zip file from the bag directory
-        $command = \Drupal::service('extension.list.module')->getPath('flat_deposit') . '/Helpers/scripts/zip_sip.sh "' . $this->frozenSipDir . '" "' . $this->sipId . '"';
+        $command = $env_path . \Drupal::service('extension.list.module')->getPath('flat_deposit') . '/Helpers/scripts/zip_sip.sh "' . $this->frozenSipDir . '" "' . $this->sipId . '" 2>&1';
 
         exec($command, $output_prep, $return);
 
         if ($return) {
+            $this->logging("createBag: '$command' failed (exit $return): " . implode("\n", $output_prep));
             $message = 'Error creating zip file;';
             throw new \IngestServiceException($message);
         }
@@ -368,11 +376,10 @@ abstract class SIP
     {
         // remove directory with SIP data
         $sip_dir = $this->frozenSipDir;
-        \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'inc/class.FlatBundle');
 
         if (file_exists($sip_dir)) {
 
-            \FlatBundle::recursiveRmDir($sip_dir);
+            \Drupal\flat_deposit\Helper\FlatBundleHelper::recursiveRmDir($sip_dir);
             \Drupal::service("file_system")->rmdir($sip_dir);
         }
     }
@@ -392,8 +399,7 @@ abstract class SIP
         // config/install/flat_deposit.settings.yml and config/schema/flat_deposit.schema.yml.
         $basePath = \Drupal::config('flat_deposit.settings')->get('flat_deposit_ingest_service')['bag_dir'];
         $bagDir = $basePath . $this->sipId;
-        \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'inc/class.FlatBundle');
-        \FlatBundle::recursiveRmDir($bagDir);
+        \Drupal\flat_deposit\Helper\FlatBundleHelper::recursiveRmDir($bagDir);
         \Drupal::service("file_system")->rmdir($bagDir);
     }
 

@@ -5,6 +5,7 @@ namespace Drupal\flat_deposit\Form\Entity;
 use Drupal\Core\Entity\ContentEntityForm;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\file\Entity\File;
+use Drupal\flat_deposit\Helper\FlatBundleHelper;
 
 /**
  * Add/edit form for FLAT bundle entities.
@@ -180,9 +181,8 @@ class FlatBundleForm extends ContentEntityForm {
 
     // Bundle names must be unique within a collection: staging directories
     // are derived from them.
-    \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'inc/class.FlatBundle');
     $exclude_id = $entity->isNew() ? NULL : $entity->id();
-    if (!\FlatBundle::checkUniquenessNaming($this->currentUser()->id(), $collection, $bundle_name, $exclude_id)) {
+    if (!FlatBundleHelper::checkUniquenessNaming($this->currentUser()->id(), $collection, $bundle_name, $exclude_id)) {
       $form_state->setErrorByName('title', $this->t('Bundle with same or very similar bundle name exists'));
     }
 
@@ -203,11 +203,18 @@ class FlatBundleForm extends ContentEntityForm {
 
     $source = $entity->get('flat_source')->value;
     if (in_array($source, ['local', 'cloud'], TRUE)) {
+      // For local/cloud sources the flat_nextcloud/flat_workspaces presave
+      // hooks set both flat_original_path and flat_location.
       $resource_dir = $entity->get('flat_original_path')->value;
     }
     else {
+      // External source: the depositor drops files into a directory under the
+      // configured external:// root. That directory is both the "live"
+      // location (flat_location, read by the manage-resources form and frozen
+      // at validation) and the return target on unfreeze (flat_original_path).
       $resource_dir = "external://$user_name/$collection/$bundle_name";
       $entity->set('flat_original_path', $resource_dir);
+      $entity->set('flat_location', $resource_dir);
     }
 
     $file_system = \Drupal::service('file_system');

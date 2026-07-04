@@ -12,6 +12,7 @@ namespace Drupal\flat_deposit\Form;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\file\Entity\File;
+use Drupal\flat_deposit\Helper\FlatTuque;
 use Symfony\Component\HttpFoundation\Request;
 
 class BundleEnterCmdiForm extends FormBase
@@ -253,7 +254,6 @@ class BundleEnterCmdiForm extends FormBase
       $form_state->set(['selected'], '');
     }
 
-    \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'inc/class.FlatTuque');
     // Form Validation setup
     $owner = $form_state->getValue(['owner']);
     $namespace = $form_state->getValue(['namespace']);
@@ -286,7 +286,7 @@ class BundleEnterCmdiForm extends FormBase
     }
 
     // Validate if owner exists.
-    if (!user_load_by_name($owner)) {
+    if (!\Drupal::entityTypeManager()->getStorage('user')->loadByProperties(['name' => $owner])) {
 
       $form_state->setErrorByName('owner', t('Specified owner is unknown'));
       return $form;
@@ -318,7 +318,7 @@ class BundleEnterCmdiForm extends FormBase
 
         // 1. Validate that no other collection at same collection with very similar name exists
         // TODO rewrite this to check directly form Drupal rather than flat tuque
-        $values = \FlatTuque::getChildrenLabels($fid);
+        $values = FlatTuque::getChildrenLabels($fid);
 
         if ($values === false) {
           $form_state->setErrorByName('title', t('Unable to validate that bundle name is unique at this location'));
@@ -403,7 +403,7 @@ class BundleEnterCmdiForm extends FormBase
         $template_xml = simplexml_load_file($profile_filename);
         $template_name = (string)$template_xml->xpath('/profileToDrupal/header/template_name')[0];
         $title_field = (string)$template_xml->xpath('/profileToDrupal/items/item[@id="title_field"]/@name')[0];
-        $values = \FlatTuque::getChildrenLabels($fid);
+        $values = FlatTuque::getChildrenLabels($fid);
         $title = (string)$cmdi->xpath("/cmd:CMD/cmd:Components/cmd:$template_name/cmd:$title_field")[0];
         if (!$title) {
           //let's try without namespace

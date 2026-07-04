@@ -11,7 +11,8 @@ use Drupal\Core\Ajax\AjaxResponse;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Ajax\RedirectCommand;
-use Drupal\user\Entity\User;
+use Drupal\flat_deposit\Helper\FlatTuque;
+use Drupal\flat_deposit\Helper\FlatUtils;
 
 use Symfony\Component\HttpFoundation\Request;
 
@@ -37,15 +38,13 @@ class CollectionUpdateForm extends FormBase
         // @see https://www.drupal.org/node/2067859
         // drupal_set_title(t('Update Collection Metadata'));
 
-        \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', '/inc/class.FlatUtils');
-
         \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', '/Helpers/CMDI/class.CmdiHandler');
 
         //$ds = islandora_datastream_load("CMD", $fedora_object->id);
 
         $nid = \Drupal::routeMatch()->getParameter('node')->id();
 
-        $cmdi_path = \FlatUtils::getCmdiFile($nid);
+        $cmdi_path = FlatUtils::getCmdiFile($nid);
 
         if (!$cmdi_path) {
             \Drupal::messenger()->addMessage(t('No CMDI file found for this collection'), 'error');
@@ -223,19 +222,17 @@ class CollectionUpdateForm extends FormBase
 
         // Validate if owner exists.
         $owner = $form_state->getValue('owner');
-        if (!User::loadByName($owner)) {
+        if (!\Drupal::entityTypeManager()->getStorage('user')->loadByProperties(['name' => $owner])) {
             $form_state->setErrorByName('owner', t('Specified owner is unknown'));
             return $form;
         };
 
         // preparation
-        \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'inc/class.FlatTuque');
-        \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'inc/class.FlatUtils');
         \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'Helpers/CMDI/class.CmdiHandler');
 
         $fid = $form_state->getValue(['data', 'fid']);
         $namespace = explode(':', $fid)[0];
-        $fidParent = \FlatTuque::getIsPartOfCollection($fid);
+        $fidParent = FlatTuque::getIsPartOfCollection($fid);
 
         //*******************//
         // Title Validations //
@@ -251,7 +248,7 @@ class CollectionUpdateForm extends FormBase
         $old_title = $form['template_container']['elements']['title_field'][0]['#default_value'];
 
         if ($old_title !== $new_title) {
-            $values = \FlatTuque::getChildrenLabels($fidParent);
+            $values = FlatTuque::getChildrenLabels($fidParent);
 
             if ($values === false) {
                 $form_state->setErrorByName('title', t('Unable to validate that collection name is unique at this location'));
@@ -303,7 +300,7 @@ class CollectionUpdateForm extends FormBase
         // former CMD datastream), so that the MdSelfLink and the Resources
         // section are preserved in the updated metadata.
         $nid = \Drupal::routeMatch()->getParameter('node')->id();
-        $cmdi_path = \FlatUtils::getCmdiFile($nid);
+        $cmdi_path = FlatUtils::getCmdiFile($nid);
         $originalCmdi = $cmdi_path ? \CmdiHandler::simplexml_load_cmdi_file($cmdi_path) : null;
         if (!$originalCmdi) {
             $form_state->setErrorByName('error', t('Unable to load the existing CMDI metadata of this collection'));
