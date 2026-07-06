@@ -195,9 +195,10 @@ class BundleEnterCmdiForm extends FormBase
         $inheritedData = simplexml_load_string($cmdiDs->content, 'CmdiHandler');
       }
 
-      // Load form builder app
+      // Load form builder app. Pass the bundle node so its title prefills the
+      // title field (this form enters the CMDI metadata for that bundle).
       $templateName = $form_state->get(['selected']);
-      $formBuilder = new \FormBuilder(NULL);
+      $formBuilder = new \FormBuilder(\Drupal::routeMatch()->getParameter('flat_bundle'));
 
       // count button presses per field
       $formBuilder->aggregatePressedButtons($form_state);

@@ -194,25 +194,16 @@ class FormBuilder
 
         $this->form['data'] = $this->data;
 
-        // TODO figure out how to do this from Drupal nodes rather than Fedora objects
-        /* 
-        if ($this->node) {
-            if ((get_class($this->node)) == 'IslandoraFedoraObject') {
-                $this->form['title_field'][0]['#default_value'] = $this->node->label;
-            } else {
-                $this->form['title_field'][0]['#default_value'] = $this->node->title;
-            }
-        } */
-
-        // this works for new bundles/collections but not for existing.
-        // Bundle metadata forms run on flat_bundle routes; collection forms
-        // still run on islandora_object node routes.
-        $node = \Drupal::routeMatch()->getParameter('flat_bundle')
-            ?: \Drupal::routeMatch()->getParameter('node');
-
-        if ($node) {
-            $title = $node->get('title')->value;
-            $this->form['title_field'][0]['#default_value'] = $title;
+        // Prefill the title field from the entity being edited, when there is
+        // one. This must be the *self* node (the collection/bundle whose metadata
+        // is being edited), passed explicitly by the caller to the constructor.
+        //
+        // Do NOT derive this from the global route match: on the add-collection
+        // route the 'node' parameter is the PARENT collection, so prefilling from
+        // it seeds a new child's title with the parent's title. Add forms pass
+        // NULL here (no self yet) and correctly leave the title blank.
+        if ($this->node instanceof \Drupal\Core\Entity\EntityInterface && $this->node->hasField('title')) {
+            $this->form['title_field'][0]['#default_value'] = $this->node->get('title')->value;
         }
 
         return true;

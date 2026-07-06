@@ -133,8 +133,9 @@ class BundleEditCmdiForm extends FormBase
       $availableFormTemplates = \FormBuilder::getAvailableTemplates('flat_bundle');
 
       if (array_key_exists($profile, $availableFormTemplates)) {
-        // Load form builder app
-        $formBuilder = new \FormBuilder(NULL);
+        // Load form builder app. Pass the bundle node so its title prefills
+        // the title field (this is the entity being edited).
+        $formBuilder = new \FormBuilder($node);
 
         // count button presses per field
         $formBuilder->aggregatePressedButtons($form_state);

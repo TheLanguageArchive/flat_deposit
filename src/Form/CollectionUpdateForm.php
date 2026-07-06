@@ -42,7 +42,8 @@ class CollectionUpdateForm extends FormBase
 
         //$ds = islandora_datastream_load("CMD", $fedora_object->id);
 
-        $nid = \Drupal::routeMatch()->getParameter('node')->id();
+        $collectionNode = \Drupal::routeMatch()->getParameter('node');
+        $nid = $collectionNode->id();
 
         $cmdi_path = FlatUtils::getCmdiFile($nid);
 
@@ -160,8 +161,9 @@ class CollectionUpdateForm extends FormBase
         $availableFormTemplates = \FormBuilder::getAvailableTemplates('flat_collection');
 
         if (array_key_exists($profile, $availableFormTemplates)) {
-            // Load form builder app
-            $formBuilder = new \FormBuilder(null);
+            // Load form builder app. Pass the collection node so its title
+            // prefills the title field (this is the entity being edited).
+            $formBuilder = new \FormBuilder($collectionNode);
 
             // count button presses per field
             $formBuilder->aggregatePressedButtons($form_state);
