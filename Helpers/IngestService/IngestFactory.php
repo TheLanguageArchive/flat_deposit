@@ -60,7 +60,13 @@ class IngestFactory
             //$this->factorySIP->checkSwordRejected();
             $this->factorySIP->rollback($exception->getMessage());
 
-            return ($SIP->getSipId() . ' : ' . $exception->getMessage());
+            // Re-throw so the caller can surface the failure. Previously this
+            // returned an error string, but every caller treated the return
+            // value as a success FID — so a deposit that actually failed (a bag
+            // that couldn't be built, a DoorKeeper error, …) still reported
+            // "created". Any error anywhere in the flow above must reach the
+            // user as an error.
+            throw $exception;
         }
     }
 

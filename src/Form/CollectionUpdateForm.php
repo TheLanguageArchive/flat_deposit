@@ -345,34 +345,25 @@ class CollectionUpdateForm extends FormBase
 
         \Drupal::moduleHandler()->loadInclude('flat_deposit', 'php', 'Helpers/IngestService/IngestClient');
 
-        try {
-            $ingest_client = new \IngestClient($sipType, $owner, $cmdiFile, $fidParent, $test, $namespace);
-        } catch (\IngestServiceException $exception) {
-            $form_state->setErrorByName('debug', $exception->getMessage());
-            return $form;
-        }
-
         $options = [];
         $options['policy'] = $form_state->getValue('select_policy');
         $options['content_type'] = 'flat_collection';
         $options['visibility'] = $form_state->getValue('visibility');
 
-        $fid = $ingest_client->requestSipIngest($options);
-
-        /**
-         * @FIXME implement fetching the updated object from the repository
-         * after the SIP update flow works (islandora_object_load() is gone).
-         */
-        $fObject = ['label' => $new_title, 'owner' => $owner, 'fid' => (string) $fid];
-
-        if (!$fObject) {
-            $form_state->setErrorByName('error', t('Check of FID for updated collection item did not reveal valid data. Error message:' . $fid));
+        // Any failure in the deposit flow throws an IngestServiceException;
+        // surface it as a form error so the update is reported as failed rather
+        // than silently succeeding.
+        try {
+            $ingest_client = new \IngestClient($sipType, $owner, $cmdiFile, $fidParent, $test, $namespace);
+            $fid = $ingest_client->requestSipIngest($options);
+        } catch (\IngestServiceException $exception) {
+            $form_state->setErrorByName('error', t('The collection could not be updated: @message', ['@message' => $exception->getMessage()]));
             return $form;
         }
 
-        $form_state->setValue(['data', 'fid'], $fObject['fid']);
-        $form_state->setValue(['data', 'label'], $fObject['label']);
-        $form_state->setValue(['data', 'owner'], $fObject['owner']);
+        $form_state->setValue(['data', 'fid'], (string) $fid);
+        $form_state->setValue(['data', 'label'], $new_title);
+        $form_state->setValue(['data', 'owner'], $owner);
 
         return $form;
     }

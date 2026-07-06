@@ -560,33 +560,27 @@ class CollectionAddForm extends FormBase
     $test = false;
 
     \Drupal::moduleHandler()->loadInclude('flat_deposit', 'php', 'Helpers/IngestService/IngestClient');
-    try {
-      $ingest_client = new \IngestClient($sipType, $owner, $cmdiFile, $fid, $test, $namespace);
-    } catch (\IngestServiceException $exception) {
-      $form_state->setErrorByName('debug', $exception->getMessage());
-      return $form;
-    }
 
     $options = [];
     $options['policy'] = $form_state->getValue(['select_policy']);
     $options['content_type'] = 'flat_collection';
     $options['visibility'] = $form_state->getValue(['visibility']);
-    $fid = $ingest_client->requestSipIngest($options);
 
-    /**
-     * @FIXME implement fetching the new object from the repository once the
-     * DoorKeeper hand-off is wired up (islandora_object_load() is gone).
-     */
-    $fObject = ['label' => $title, 'owner' => $owner, 'fid' => (string) $fid];
-
-    if (!$fObject) {
-      $form_state->setErrorByName('error', t('Check of FID for new collection item did not reveal valid data. Error message:' . $fid));
+    // Run the actual deposit (freeze the SIP bag and hand it to the DoorKeeper).
+    // Any failure along the way throws an IngestServiceException; surface it as
+    // a form error so validation fails and submitForm's success message is not
+    // shown.
+    try {
+      $ingest_client = new \IngestClient($sipType, $owner, $cmdiFile, $fid, $test, $namespace);
+      $fid = $ingest_client->requestSipIngest($options);
+    } catch (\IngestServiceException $exception) {
+      $form_state->setErrorByName('error', t('The collection could not be created: @message', ['@message' => $exception->getMessage()]));
       return $form;
     }
 
-    $form_state->setValue(['data', 'fid'], $fObject['fid']);
-    $form_state->setValue(['data', 'label'], $fObject['label']);
-    $form_state->setValue(['data', 'owner'], $fObject['owner']);
+    $form_state->setValue(['data', 'fid'], (string) $fid);
+    $form_state->setValue(['data', 'label'], $title);
+    $form_state->setValue(['data', 'owner'], $owner);
 
     return $form;
   }

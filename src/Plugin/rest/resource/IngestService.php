@@ -122,7 +122,13 @@ class IngestService extends ResourceBase
         $info['loggedin_user'] = $loggedin_user;
         $info['nid'] = $nid;
 
-        $try = $ingest_client->requestSipIngest($info);
+        // A failure anywhere in the deposit flow throws an
+        // IngestServiceException; report it rather than returning 201 Created.
+        try {
+            $ingest_client->requestSipIngest($info);
+        } catch (\IngestServiceException $exception) {
+            return new \Drupal\rest\ResourceResponse(['error' => 'Ingest failed: ' . $exception->getMessage()], 500);
+        }
 
         $response = new ResourceResponse();
         $response->setStatusCode(201); // Created (resource created successfully)
