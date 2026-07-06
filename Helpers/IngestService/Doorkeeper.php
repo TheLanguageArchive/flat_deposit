@@ -10,6 +10,32 @@ class Doorkeeper
 {
 
     /**
+     * Build the "user:password" string for HTTP Basic auth against the servlet.
+     *
+     * The DoorKeeper servlet authenticates callers with the password in the
+     * DOORKEEPER_API_PASSWORD docker secret (user "flat"). Read it from the
+     * configured password_file when that secret is mounted (production, and the
+     * doorkeeper container); otherwise fall back to a plain 'password' config
+     * value (used in dev, where the secret is not mounted into the web
+     * container).
+     *
+     * @param array $config the flat_deposit_doorkeeper config
+     *
+     * @return string
+     */
+    protected function getUserPwd($config)
+    {
+        $user = !empty($config['user']) ? $config['user'] : 'flat';
+        $password = '';
+        if (!empty($config['password_file']) && is_readable($config['password_file'])) {
+            $password = rtrim(file_get_contents($config['password_file']), "\r\n");
+        } elseif (isset($config['password'])) {
+            $password = $config['password'];
+        }
+        return $user . ':' . $password;
+    }
+
+    /**
      * This methods triggest the doorkeeper servlet to create FOXML files for the CMDI and all resources and ingest them.
      *
      * triggering is achieved by executing a curl 'put' response to the service IP
@@ -37,8 +63,13 @@ $config_general = \Drupal::config('flat_deposit.settings')->get('flat_deposit_ge
         	$namespace = $config_general['namespace'];
         }
         elseif (is_null($namespace)) {
-        // If no namespace is explicitly passed, use the namespace from the parent object
-        	$arr = explode(':', $parentFid, 2);
+        // If no namespace is explicitly passed, derive it from the parent object.
+        // The namespace is the leading segment before the first delimiter. Parents
+        // may be identified either by a PID ("lat:12345_...") or by a Fedora FID
+        // ("lat_12345_..."), so split on the first ':' OR '_' — splitting only on
+        // ':' would pass the whole FID (e.g. "lat_12345_comic_green_hornet") as
+        // the namespace, which the DoorKeeper then rejects.
+        	$arr = preg_split('/[:_]/', $parentFid, 2);
         	$namespace = $arr[0];
         }
 
@@ -66,7 +97,7 @@ $config_general = \Drupal::config('flat_deposit.settings')->get('flat_deposit_ge
         curl_setopt($ch, CURLOPT_PORT, $config['port']);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
         curl_setopt($ch, CURLOPT_HTTPAUTH, CURLAUTH_BASIC);
-	curl_setopt($ch, CURLOPT_USERPWD, "flat:sword");
+	curl_setopt($ch, CURLOPT_USERPWD, $this->getUserPwd($config));
         curl_setopt($ch, CURLOPT_PUT, 1);
 
         $val = curl_exec($ch);
@@ -107,7 +138,7 @@ $config = \Drupal::config('flat_deposit.settings')->get('flat_deposit_doorkeeper
         curl_setopt($ch, CURLOPT_PORT, $config['port']);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
         curl_setopt($ch, CURLOPT_HTTPAUTH, CURLAUTH_BASIC);
-	curl_setopt($ch, CURLOPT_USERPWD, "flat:sword");
+	curl_setopt($ch, CURLOPT_USERPWD, $this->getUserPwd($config));
 
         $val = curl_exec($ch);
         $httpcode = curl_getinfo($ch, CURLINFO_HTTP_CODE);

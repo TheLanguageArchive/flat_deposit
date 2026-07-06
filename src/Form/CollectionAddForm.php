@@ -554,10 +554,10 @@ class CollectionAddForm extends FormBase
     //********************************//
     $sipType = 'Collection';
     $fid = $form_state->getValue(['data', 'fid']);
-    /**
-     * @FIXME reminder to set test back to false after upgrade
-     */
-    $test = true;
+    // false = run the DoorKeeper flow to completion (create the object and sync
+    // it to Drupal). true would pass to='validate resources', stopping the flow
+    // before persistence, which is why submitted collections never appeared.
+    $test = false;
 
     \Drupal::moduleHandler()->loadInclude('flat_deposit', 'php', 'Helpers/IngestService/IngestClient');
     try {

@@ -39,15 +39,26 @@ class IngestFactory
             //throw new IngestServiceException('Debug');
             $this->processLog['generatePolicy'] = $this->factorySIP->generatePolicy();
             $this->processLog['createBag'] = $this->factorySIP->createBag();
-            //$this->processLog['doSword'] = $this->factorySIP->doSword();
-            //$this->processLog['doDoorkeeper'] = $this->factorySIP->doDoorkeeper();
-            //$this->processLog['finish'] = $this->factorySIP->finish();
+            // Hand the frozen SIP bag to the DoorKeeper servlet (PUT + poll for
+            // completion) so the object is actually created in Fedora and synced
+            // to Drupal. SWORD is not used in this stack. finish() cleans up the
+            // frozen bag/zip once the ingest has succeeded.
+            $this->processLog['doDoorkeeper'] = $this->factorySIP->doDoorkeeper();
+            // The ingest has succeeded at this point (getFid() below is valid).
+            // finish() only cleans up the frozen bag/zip, so a failure there
+            // (e.g. a filesystem permission on files the DoorKeeper wrote) must
+            // not turn a successful deposit into a reported failure.
+            try {
+                $this->processLog['finish'] = $this->factorySIP->finish();
+            } catch (\Throwable $cleanup) {
+                $this->factorySIP->logging('Post-ingest cleanup (finish) failed, ignoring: ' . $cleanup->getMessage());
+            }
 
             return $this->factorySIP->getFid();
         } catch (IngestServiceException $exception) {
             $this->factorySIP->logging('IngestServiceException for SIP ' . $SIP->getSipId() . ' : ' . $exception->getMessage());
             //$this->factorySIP->checkSwordRejected();
-            //$this->factorySIP->rollback($exception->getMessage());
+            $this->factorySIP->rollback($exception->getMessage());
 
             return ($SIP->getSipId() . ' : ' . $exception->getMessage());
         }

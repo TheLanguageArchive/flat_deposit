@@ -105,7 +105,16 @@ abstract class SIP
 
         $this->test = $test;
 
-        $this->frozenSipDir = \Drupal::service("file_system")->realpath('freeze://') . '/SIPS/' .  str_replace('@', '_at_', $this->owner) . '/' . $this->sipId . '/';
+        // The SIP bag is written into the shared "bags" area (a sibling of the
+        // freeze root) as bags/<sipId>, without an owner subdirectory. This is
+        // exactly where the DoorKeeper servlet reads each SIP from by its bare
+        // sipId (the flow config resolves the bag as {base}/bags/{sip}), and it
+        // matches prod, where a shared doorkeeper-bags volume is mounted at both
+        // this Drupal path and the DoorKeeper's /app/flat/deposit/bags. The SIP
+        // resources stay in the freeze area and are referenced in place by their
+        // absolute freeze:// paths, so they are unaffected by this location.
+        $freezeRoot = \Drupal::service("file_system")->realpath('freeze://');
+        $this->frozenSipDir = dirname($freezeRoot) . '/bags/' . $this->sipId . '/';
 
         $this->cmdiTarget = $this->frozenSipDir .  'metadata/record.cmdi';
 
