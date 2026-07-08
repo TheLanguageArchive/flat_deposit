@@ -177,38 +177,146 @@ function flat_deposit_preprocess_block(&$variables)
  */
 function flat_deposit_form_alter(&$form, FormStateInterface $form_state, $form_id)
 {
-    // Bootstrap button classes don't seem to get added to the generated CMDI forms. Adding them here.
-    if (in_array($form_id, ['flat_deposit_bundle_enter_cmdi_form', 'flat_deposit_bundle_edit_cmdi_form', 'flat_deposit_bundle_update_cmdi_form', 'flat_collection_add_form', 'flat_collection_update_form'])) {
-        flat_deposit_add_css_to_button_recursive($form['template_container']);
+    $form_object = $form_state->getFormObject();
+    $is_flat_deposit_form = is_object($form_object)
+        && str_starts_with(get_class($form_object), 'Drupal\\flat_deposit\\');
+    $is_flat_permissions_form = $form_id === 'flat_permissions_edit_permissions_form';
+
+    if ($is_flat_deposit_form || $is_flat_permissions_form || str_starts_with($form_id, 'flat_deposit_') || str_starts_with($form_id, 'flat_bundle_') || str_starts_with($form_id, 'bundle_actions_')) {
+        $form['#attached']['library'][] = 'flat_deposit/buttons';
+        flat_deposit_style_buttons_recursive($form);
     }
 }
 
 /**
- * Recursive function to add Bootstrap CSS classes to input elements of type "submit".
+ * Applies the FLAT Browser button treatment to buttons in deposit forms.
  */
-function flat_deposit_add_css_to_button_recursive(&$element)
+function flat_deposit_style_buttons_recursive(&$element)
 {
     if (!is_array($element)) {
         return;
     }
 
-    if (isset($element['#type']) && $element['#type'] == 'button') {
-        // Add CSS classes to the "attributes" array of the input element.
-        $element['#attributes']['class'][] = 'btn';
-        if (str_starts_with($element['#value'], 'Add')) {
-            $element['#attributes']['class'][] = 'btn-success';
+    $type = $element['#type'] ?? NULL;
+    if (in_array($type, ['submit', 'button'], TRUE) && empty($element['#flat_deposit_button_styled'])) {
+        $label = (string) ($element['#value'] ?? '');
+        $style = flat_deposit_button_style($label);
+        if (!isset($element['#attributes']) || !is_array($element['#attributes'])) {
+            $element['#attributes'] = [];
         }
-        if (str_starts_with($element['#value'], 'Remove')) {
-            $element['#attributes']['class'][] = 'btn-danger';
+        $classes = $element['#attributes']['class'] ?? [];
+        if (!is_array($classes)) {
+            $classes = $classes ? [$classes] : [];
+        }
+        $classes = array_values(array_diff($classes, ['btn', 'btn-success', 'btn-danger', 'btn-primary']));
+        $classes[] = 'flat-deposit-button';
+        $classes[] = 'flat-deposit-button--' . $style['variant'];
+        $element['#attributes']['class'] = $classes;
+
+        $old_prefix = (string) ($element['#prefix'] ?? '');
+        $old_suffix = (string) ($element['#suffix'] ?? '');
+        $element['#prefix'] = \Drupal\Core\Render\Markup::create($old_prefix . '<span class="flat-deposit-button-wrap flat-deposit-button-wrap--' . $style['variant'] . '">' . flat_deposit_svg_icon($style['icon']));
+        $element['#suffix'] = \Drupal\Core\Render\Markup::create('</span>' . $old_suffix);
+        $element['#flat_deposit_button_styled'] = TRUE;
+    }
+
+    foreach ($element as $key => $child_element) {
+        if (is_array($child_element) && !str_starts_with((string) $key, '#')) {
+            flat_deposit_style_buttons_recursive($element[$key]);
+        }
+    }
+}
+
+/**
+ * Chooses a semantic icon and colour variant from a translated button label.
+ */
+function flat_deposit_button_style(string $label): array
+{
+    $label = mb_strtolower(trim($label));
+
+    if (str_starts_with($label, 'remove')) {
+        return ['icon' => 'minus-circle', 'variant' => 'danger'];
+    }
+    if (str_contains($label, 'delete')) {
+        return ['icon' => 'trash', 'variant' => 'danger'];
+    }
+    if (str_contains($label, 're-open') || str_contains($label, 'reset')) {
+        return ['icon' => 'refresh', 'variant' => 'default'];
+    }
+    if (str_contains($label, 'edit')) {
+        return ['icon' => 'edit', 'variant' => 'default'];
+    }
+    if (str_contains($label, 'archive') || str_contains($label, 'export')) {
+        return ['icon' => 'archive', 'variant' => 'primary'];
+    }
+    if (str_contains($label, 'import')) {
+        return ['icon' => 'download', 'variant' => 'default'];
+    }
+    if (str_starts_with($label, 'add') || str_contains($label, 'fill in')) {
+        return ['icon' => 'plus-circle', 'variant' => 'primary'];
+    }
+    if (str_contains($label, 'validate') || str_contains($label, 'submit') || str_contains($label, 'save') || str_contains($label, 'confirm')) {
+        return ['icon' => 'check-circle', 'variant' => 'primary'];
+    }
+
+    return ['icon' => 'arrow-right', 'variant' => 'default'];
+}
+
+/**
+ * Returns a small stroke icon matching the FLAT Browser icon language.
+ */
+function flat_deposit_svg_icon(string $name, string $class = 'flat-deposit-button__icon'): string
+{
+    $paths = [
+        'plus-circle' => '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>',
+        'minus-circle' => '<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/>',
+        'trash' => '<path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v5M14 11v5"/>',
+        'refresh' => '<path d="M20 7v5h-5M4 17v-5h5M6.1 8.5A7 7 0 0 1 18.5 7M5.5 17A7 7 0 0 0 17.9 15.5"/>',
+        'edit' => '<path d="M4 20h4l11-11-4-4L4 16v4zM13.5 6.5l4 4"/>',
+        'archive' => '<path d="M4 7h16v13H4zM3 4h18v3H3zM9 12h6"/>',
+        'download' => '<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>',
+        'check-circle' => '<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>',
+        'arrow-right' => '<path d="M5 12h14M14 7l5 5-5 5"/>',
+        'info' => '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/>',
+    ];
+    $path = $paths[$name] ?? $paths['arrow-right'];
+
+    return '<svg class="' . $class . '" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' . $path . '</svg>';
+}
+
+/**
+ * Returns a compact bundle illustration for a bundle status.
+ */
+function flat_deposit_bundle_status_icon(string $status): string
+{
+    if ($status === 'open') {
+        $drawing = '<path class="bundle-box__face" d="M12 27l20 10 20-10v22L32 59 12 49z"/><path d="M12 27l20 10 20-10M32 37v22"/><path class="bundle-box__flap" d="M12 27L4 18l19-8 9 10zM52 27l8-9-19-8-9 10z"/><path d="M12 27l20-7 20 7"/>';
+    } else {
+        $drawing = '<path class="bundle-box__face" d="M8 21L32 9l24 12v27L32 60 8 48z"/><path d="M8 21l24 12 24-12M32 33v27"/><path class="bundle-box__tape" d="M25 12.5l24 12v9l-24-12z"/>';
+
+        if ($status === 'valid') {
+            $drawing .= '<circle class="bundle-box__badge" cx="50" cy="48" r="10"/><path class="bundle-box__badge-mark" d="M45.5 48l3 3 6-7"/>';
+        } elseif ($status === 'failed') {
+            $drawing .= '<circle class="bundle-box__badge" cx="50" cy="48" r="10"/><path class="bundle-box__badge-mark" d="M46 44l8 8M54 44l-8 8"/>';
+        } elseif (in_array($status, ['validating', 'processing'], TRUE)) {
+            $drawing .= '<path class="bundle-box__badge-mark" d="M47 43a8 8 0 0 1 10 3l1-5M58 41l-5 1M57 53a8 8 0 0 1-10 3l-1 5M46 61l5-1"/>';
         }
     }
 
-    // Recursively traverse the form array.
-    foreach ($element as $key => $child_element) {
-        if (is_array($child_element)) {
-            flat_deposit_add_css_to_button_recursive($element[$key]);
-        }
+    return '<svg class="flat-deposit-bundle-status__illustration" viewBox="0 0 64 64" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' . $drawing . '</svg>';
+}
+
+/**
+ * Marks the single action that advances the bundle workflow.
+ */
+function flat_deposit_mark_next_step(array &$element): void
+{
+    $classes = $element['#attributes']['class'] ?? [];
+    if (!is_array($classes)) {
+        $classes = [$classes];
     }
+    $classes[] = 'flat-deposit-button--next';
+    $element['#attributes']['class'] = array_values(array_unique($classes));
 }
 
 
@@ -230,14 +338,14 @@ function flat_deposit_menu_local_tasks_alter(&$data, $route_name, \Drupal\Core\C
 /**
  * Implements hook_form_alter
  *
- * Enable/disable action buttons and change bundle_image depending on bundle status
+ * Enable/disable action buttons and show the bundle status.
  *
  */
 
 function flat_deposit_form_bundle_actions_block_form_alter(&$form, FormStateInterface $form_state, $form_id)
 
 {
-    $node = \Drupal::routeMatch()->getParameter('flat_bundle');
+    $node = $form['#flat_bundle'] ?? \Drupal::routeMatch()->getParameter('flat_bundle');
     if ($node instanceof \Drupal\flat_deposit\Entity\FlatBundleInterface) {
 
         {
@@ -254,7 +362,7 @@ function flat_deposit_form_bundle_actions_block_form_alter(&$form, FormStateInte
                 $flat_bundle_status = 'failed';
             }
 
-            $name = '';
+            $status_label = t('Unknown');
 
             switch ($flat_bundle_status) {
                 case 'open': {
@@ -263,15 +371,14 @@ function flat_deposit_form_bundle_actions_block_form_alter(&$form, FormStateInte
                             $form['actions']['validate_bundle']['#disabled'] = TRUE;
                         } else {
                             $form['actions']['validate_bundle']['#disabled'] = FALSE;
-                            $form['actions']['validate_bundle']['#attributes']['class'][] = 'btn-success';
                         }
                         $form['actions']['edit_bundle']['#disabled'] = FALSE;
-                        $name = 'open_bundle';
+                        $status_label = t('Open');
                         break;
                     }
 
                 case 'validating': {
-                        $name = 'process_bundle';
+                        $status_label = t('Validation in progress');
                         $form['actions']['reopen_bundle']['#disabled'] = FALSE;
                         $form['actions']['edit_metadata']['#disabled'] = TRUE;
                         break;
@@ -282,37 +389,40 @@ function flat_deposit_form_bundle_actions_block_form_alter(&$form, FormStateInte
                         $form['actions']['edit_bundle']['#disabled'] = FALSE;
                         $form['actions']['reopen_bundle']['#disabled'] = FALSE;
                         $form['actions']['edit_metadata']['#disabled'] = FALSE;
-                        $name = 'closed_bundle_failed';
+                        $status_label = t('Validation failed');
                         break;
                     }
 
                 case 'valid': {
                         $form['actions']['archive_bundle']['#disabled'] = FALSE;
                         $form['actions']['reopen_bundle']['#disabled'] = FALSE;
-                        $form['actions']['archive_bundle']['#attributes']['class'][] = 'btn-success';
                         $form['actions']['edit_metadata']['#disabled'] = TRUE;
-                        $name = 'closed_bundle';
+                        flat_deposit_mark_next_step($form['actions']['archive_bundle']);
+                        $status_label = t('Valid');
                         break;
                     }
                 case 'processing': {
-                        $name = 'process_bundle';
+                        $status_label = t('Processing');
 
                         break;
                     }
             }
 
-            $form['actions']['bundle_image']['#src'] = \Drupal::service('extension.list.module')->getPath('flat_deposit') . '/assets/images/' . $name . '.png';
-
-
+            $form['actions']['bundle_status'] = [
+                '#weight' => -100,
+                '#markup' => \Drupal\Core\Render\Markup::create('<div class="flat-deposit-bundle-status flat-deposit-bundle-status--' . htmlspecialchars($flat_bundle_status, ENT_QUOTES, 'UTF-8') . '">' . flat_deposit_bundle_status_icon($flat_bundle_status) . '<span class="flat-deposit-bundle-status__copy"><span class="flat-deposit-bundle-status__eyebrow">' . t('Bundle status') . '</span><strong>' . htmlspecialchars((string) $status_label, ENT_QUOTES, 'UTF-8') . '</strong></span></div>'),
+            ];
 
             // Activate metadata creation button only if 1) cmdi option is 'new' 2) status is either open or failed and 3) no cmdi has been created
             // If metadata creation button is active (.e.g. if metadata file has been removed), validate button should be disabled.
             if ($flat_cmdi_option == 'new' and ($flat_bundle_status == 'open' or $flat_bundle_status == 'failed') and (empty($flat_cmdi_file_id))) {
 
                 $form['actions']['enter_metadata']['#access'] = TRUE;
-                $form['actions']['enter_metadata']['#attributes']['class'][] = 'btn-success';
                 $form['actions']['edit_metadata']['#access'] = FALSE;
                 $form['actions']['validate_bundle']['#disabled'] = TRUE;
+                flat_deposit_mark_next_step($form['actions']['enter_metadata']);
+            } elseif (!empty($flat_cmdi_file_id) && in_array($flat_bundle_status, ['open', 'failed'], TRUE)) {
+                flat_deposit_mark_next_step($form['actions']['validate_bundle']);
             }
         }
     }

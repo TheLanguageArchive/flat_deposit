@@ -19,3 +19,7 @@ services:
     tags:
       - { name: theme_negotiator, priority: 1000 }
 
+  flat_deposit.flat_bundle_canonical_route_subscriber:
+    class: Drupal\flat_deposit\Routing\FlatBundleCanonicalRouteSubscriber
+    tags:
+      - { name: event_subscriber }

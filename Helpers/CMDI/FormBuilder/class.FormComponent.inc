@@ -272,7 +272,7 @@ abstract class FormComponent
                 '#ajax' => array(
                     'callback' => 'add_multival_to_cmdi_form_ajax',
                     'wrapper' => 'template-form',
-                    'method' => 'replace',
+                    'method' => 'replaceWith',
                     'event' => 'click',
                     'prevent' => 'submit click mousedown',
                 ),
@@ -291,7 +291,7 @@ abstract class FormComponent
                 '#ajax' => array(
                     'callback' => 'remove_multival_from_cmdi_form_ajax',
                     'wrapper' => 'template-form',
-                    'method' => 'replace',
+                    'method' => 'replaceWith',
                     'effect' => 'fade',
                 ),
                 '#limit_validation_errors' => array(), // No elements will be validated

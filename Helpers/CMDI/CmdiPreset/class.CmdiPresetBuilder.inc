@@ -47,7 +47,7 @@ class CmdiPresetBuilder
                 '#ajax' => [
 
                     'callback' => 'flat_cmdi_presets_ajax_save_callback',
-                    'method' => 'replace',
+                    'method' => 'replaceWith',
                     'effect' => 'fade',
                     'wrapper' => 'template-form',
                     'event' => 'saving_' . $id,
@@ -78,7 +78,7 @@ class CmdiPresetBuilder
             '#ajax' => [
 
                 'callback' => 'flat_cmdi_presets_ajax_load_callback',
-                'method' => 'replace',
+                'method' => 'replaceWith',
                 'effect' => 'fade',
                 'wrapper' => 'template-form',
             ],

@@ -10,7 +10,9 @@
 namespace Drupal\flat_deposit\Form;
 
 use Drupal\Core\Form\FormBase;
+use Drupal\Core\Form\FormBuilderInterface;
 use Drupal\Core\Form\FormStateInterface;
+use Drupal\Core\Url;
 use Drupal\file\Entity\File;
 use Drupal\flat_deposit\Helper\FlatTuque;
 use Symfony\Component\HttpFoundation\Request;
@@ -26,7 +28,7 @@ class BundleEditCmdiForm extends FormBase
     return 'flat_deposit_bundle_edit_cmdi_form';
   }
 
-  public function buildForm(array $form, FormStateInterface $form_state)
+  public function buildForm(array $form, FormStateInterface $form_state, $flat_bundle = NULL)
   {
 
     // @FIXME
@@ -40,9 +42,37 @@ class BundleEditCmdiForm extends FormBase
 
     //$nid = $form_state['build_info']['args'][0]->get([]);
 
-    $node = \Drupal::routeMatch()->getParameter('flat_bundle');
+    $is_embedded_call = $flat_bundle instanceof \Drupal\flat_deposit\Entity\FlatBundleInterface;
+    $node = $is_embedded_call
+      ? $flat_bundle
+      : \Drupal::routeMatch()->getParameter('flat_bundle');
+    // The submit (and, once a profile has fields, add/remove) AJAX requests
+    // post back to this form's own route (see the #ajax 'url' below) via
+    // BundleController::editMetadata(), each starting a brand new getForm()
+    // call. This form never calls $form_state->setCached(), so nothing set
+    // via $form_state->set() survives between those requests — carry the
+    // embedded flag as a query flag on the pinned #ajax urls instead (see
+    // $ajax_options below), which every subsequent request resends.
+    $embedded = $is_embedded_call || \Drupal::request()->query->get('embedded') == '1';
+    // This form's own route, used to pin every #ajax element's target below.
+    // Without it, Drupal derives the target from the current request's route,
+    // which is wrong whenever this form is embedded via another form's AJAX
+    // callback (see BundleActionsBlockForm::openMetadataFormAjax).
+    $ajax_url = ($node instanceof \Drupal\flat_deposit\Entity\FlatBundleInterface)
+      ? Url::fromRoute('flat_deposit.edit_metadata', ['flat_bundle' => $node->id()])
+      : NULL;
+    // preRenderAjaxForm() only appends the 'ajax_form' flag itself when no
+    // explicit url is given; without it FormBuilder::buildForm() never throws
+    // the FormAjaxException that runs our #ajax callbacks.
+    $ajax_options = ['query' => [FormBuilderInterface::AJAX_FORM_REQUEST => TRUE]];
+    if ($embedded) {
+      $ajax_options['query']['embedded'] = 1;
+    }
 
     if (!empty($node)) {
+
+      $form['#flat_bundle'] = $node;
+      $form['#embedded_in_flat_browser'] = $embedded;
 
       \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'Helpers/CMDI/class.CmdiHandler');
 
@@ -113,6 +143,15 @@ class BundleEditCmdiForm extends FormBase
         '#name' => 'submit',
         '#value' => t('Submit'),
       ];
+      if ($embedded && $ajax_url) {
+        $form['Submit']['#ajax'] = [
+          'callback' => [$this, 'submitMetadataAjax'],
+          'wrapper' => 'flat-browser-bundle-pane',
+          'effect' => 'fade',
+          'url' => $ajax_url,
+          'options' => $ajax_options,
+        ];
+      }
 
       //********************************************************************
       // Generate profile specific form render array and attach to container
@@ -154,6 +193,14 @@ class BundleEditCmdiForm extends FormBase
         $elements = $formBuilder->getForm();
 
         $form['template_container']['elements'] = $elements;
+
+        // The add/remove-value and load/save-preset buttons FormBuilder
+        // generates inside these elements have the same missing-url problem
+        // as the Submit button above: they're built without any knowledge of
+        // this form's route, so pin them here too.
+        if ($ajax_url) {
+          static::pinNestedAjaxUrls($form['template_container']['elements'], $ajax_url, $ajax_options);
+        }
 
         // check if everything worked as expected
         if (!is_array($form['template_container']['elements'])) {
@@ -198,7 +245,7 @@ class BundleEditCmdiForm extends FormBase
     // Could not extract the default value because it is either indeterminate, or
     // not scalar. You'll need to provide a default value in
     // config/install/flat_deposit.settings.yml and config/schema/flat_deposit.schema.yml.
-    $node = \Drupal::routeMatch()->getParameter('flat_bundle');
+    $node = $form['#flat_bundle'] ?? \Drupal::routeMatch()->getParameter('flat_bundle');
     $title = $node->get('title')->value;
     $collection = $node->get('flat_parent_title')->value;
     $export_dir = 'metadata://' . '/' . str_replace('@', '_at_', $owner) . "/$collection/$title";
@@ -404,10 +451,48 @@ class BundleEditCmdiForm extends FormBase
     return $form['template_container'];
   }
 
+  /**
+   * Pins the #ajax url on every nested element that has one, recursively.
+   *
+   * FormBuilder/FormComponent generate the CMDI template's add/remove-value
+   * and load/save-preset buttons without any knowledge of the enclosing
+   * form's route, so they rely on Drupal's default of deriving the AJAX
+   * target from the current request's route. That default is wrong whenever
+   * this form is embedded via another form's AJAX callback (see
+   * BundleActionsBlockForm::openMetadataFormAjax), so pin it explicitly here
+   * instead of threading routing context down through those helper classes.
+   */
+  private static function pinNestedAjaxUrls(array &$elements, Url $url, array $options)
+  {
+    foreach ($elements as &$element) {
+      if (!is_array($element)) {
+        continue;
+      }
+      if (isset($element['#ajax']) && is_array($element['#ajax']) && !isset($element['#ajax']['url'])) {
+        $element['#ajax']['url'] = $url;
+        $element['#ajax']['options'] = $options;
+      }
+      static::pinNestedAjaxUrls($element, $url, $options);
+    }
+  }
+
+  public function submitMetadataAjax(array &$form, FormStateInterface $form_state)
+  {
+    if ($form_state->hasAnyErrors()) {
+      return [
+        '#type' => 'container',
+        '#attributes' => ['id' => 'flat-browser-bundle-pane'],
+        'metadata_form' => $form,
+      ];
+    }
+
+    return BundleMetadataAjaxHelper::buildBundlePane($form['#flat_bundle']);
+  }
+
   public function submitForm(array &$form, FormStateInterface $form_state)
   {
 
-    $node = \Drupal::routeMatch()->getParameter('flat_bundle');
+    $node = $form['#flat_bundle'] ?? \Drupal::routeMatch()->getParameter('flat_bundle');
     $nid = $node->id();
     $title = $node->get('title')->value;
 
@@ -436,6 +521,12 @@ class BundleEditCmdiForm extends FormBase
       '%title' => $title
     ]));
 
-    $form_state->setRedirect('entity.flat_bundle.canonical', ['flat_bundle' => $nid]);
+    if (!empty($form['#embedded_in_flat_browser'])
+      && \Drupal::request()->query->get('_wrapper_format') === 'drupal_ajax') {
+      $form_state->setRebuild();
+    }
+    else {
+      $form_state->setRedirect('entity.flat_bundle.canonical', ['flat_bundle' => $nid]);
+    }
   }
 }

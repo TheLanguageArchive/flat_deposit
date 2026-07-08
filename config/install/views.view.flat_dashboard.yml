@@ -18,7 +18,7 @@ display:
     display_plugin: default
     position: 0
     display_options:
-      title: 'My bundles'
+      title: 'Dashboard'
       fields:
         title:
           id: title
@@ -293,10 +293,10 @@ display:
     position: 1
     display_options:
       display_extenders: {  }
-      path: dashboard
+      path: dashboard/bundles
       menu:
-        type: normal
-        title: 'My bundles'
+        type: none
+        title: 'Dashboard'
         description: ''
         weight: 0
         expanded: false

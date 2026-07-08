@@ -12,6 +12,8 @@ namespace Drupal\flat_deposit\Form;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\File\FileSystem;
+use Drupal\Component\Utility\Html;
+use Drupal\Core\Render\Markup;
 
 class BundleManageResourcesBlockForm extends FormBase
 {
@@ -24,10 +26,11 @@ class BundleManageResourcesBlockForm extends FormBase
         return 'flat_bundle_manage_resources_block_form';
     }
 
-    public function buildForm(array $form, FormStateInterface $form_state, $fedora_object = NULL)
+    public function buildForm(array $form, FormStateInterface $form_state, $flat_bundle = NULL)
     {
-
-        $node = \Drupal::routeMatch()->getParameter('flat_bundle');
+        $node = $flat_bundle instanceof \Drupal\flat_deposit\Entity\FlatBundleInterface
+            ? $flat_bundle
+            : \Drupal::routeMatch()->getParameter('flat_bundle');
         if ($node instanceof \Drupal\flat_deposit\Entity\FlatBundleInterface) {
             {
 
@@ -107,8 +110,24 @@ class BundleManageResourcesBlockForm extends FormBase
                         '#default_value' => in_array($id, $marked),
                     ]; */
 
-                    $form['flat_bundle_manage_resources'][$id]['filename']['#markup'] =
-                        '<span>' . $file . '</span><input type="hidden" name="flat_bundle_manage_resources[' . $id . '][filename]" value="';
+                    $icon_type = $this->getResourceIconType($file, $location . DIRECTORY_SEPARATOR . $file);
+                    $icon_id = $this->getResourceIconId($icon_type);
+                    $safe_file = Html::escape($file);
+                    $form['flat_bundle_manage_resources'][$id]['filename']['#markup'] = Markup::create(
+                        '<span class="flat-deposit-resource"><span class="media-icon icon-' . $icon_type . ' flat-deposit-resource__icon"><svg class="icon-svg" focusable="false" aria-hidden="true"><use href="#' . $icon_id . '" xlink:href="#' . $icon_id . '"></use></svg></span><span class="flat-deposit-resource__name">' . $safe_file . '</span></span>'
+                    );
+                }
+
+                // The FLAT Browser page already contains this sprite. Add it
+                // only on standalone deposit routes so the same icons resolve.
+                $route_name = \Drupal::routeMatch()->getRouteName() ?? '';
+                if (!str_starts_with($route_name, 'flat_browser.') && \Drupal::moduleHandler()->moduleExists('flat_browser')) {
+                    $form['flat_browser_icon_sprite'] = [
+                        '#type' => 'container',
+                        '#attributes' => ['class' => ['flat-deposit-icon-sprite']],
+                        '#weight' => -1000,
+                        'sprite' => ['#theme' => 'flat_browser_icons'],
+                    ];
                 }
 
                 if ($location) {
@@ -121,17 +140,6 @@ class BundleManageResourcesBlockForm extends FormBase
                 /*                 $marked = $node->get('flat_encrypted_resources')->value;
                 $marked = empty($marked) ? [] : explode(',', $marked);
  */
-
-
-                $form['buttons']['save'] = [
-
-                    '#type' => 'submit',
-                    '#value' => t('Save'),
-                    //'#submit' => ['flat_bundle_manage_resources_form_submit'],
-                    '#attributes' => [
-                        'class' => ['btn-success']
-                    ]
-                ];
 
                 return $form;
             }
@@ -156,5 +164,56 @@ class BundleManageResourcesBlockForm extends FormBase
 
         $node->set('flat_encrypted_resources', implode(',', $marked));
         $node->save();
+    }
+
+    /**
+     * Maps a local resource filename to the FLAT Browser icon vocabulary.
+     */
+    private function getResourceIconType(string $filename, string $path): string
+    {
+        if (is_dir($path)) {
+            return 'folder';
+        }
+
+        $extension = strtolower((string) pathinfo($filename, PATHINFO_EXTENSION));
+        $types = [
+            'pdf' => ['pdf'],
+            'image' => ['jpg', 'jpeg', 'png', 'gif', 'tif', 'tiff', 'bmp', 'webp', 'svg'],
+            'audio' => ['mp3', 'wav', 'flac', 'ogg', 'oga', 'm4a', 'aac'],
+            'video' => ['mp4', 'm4v', 'mov', 'avi', 'mkv', 'webm'],
+            'zip' => ['zip', 'tar', 'gz', 'tgz', 'bz2', '7z', 'rar'],
+            'code' => ['xml', 'json', 'html', 'htm', 'css', 'js', 'php', 'py', 'java', 'c', 'cpp', 'h', 'sh', 'yaml', 'yml'],
+            'text' => ['txt', 'md', 'rtf', 'csv', 'tsv', 'log'],
+            'document' => ['doc', 'docx', 'odt', 'xls', 'xlsx', 'ods', 'ppt', 'pptx', 'odp'],
+        ];
+
+        foreach ($types as $type => $extensions) {
+            if (in_array($extension, $extensions, TRUE)) {
+                return $type;
+            }
+        }
+
+        return 'file';
+    }
+
+    /**
+     * Maps a FLAT Browser icon type to its shared sprite symbol.
+     */
+    private function getResourceIconId(string $type): string
+    {
+        $icons = [
+            'folder' => 'icon-folder',
+            'audio' => 'icon-audio',
+            'video' => 'icon-video',
+            'image' => 'icon-image',
+            'pdf' => 'icon-pdf',
+            'document' => 'icon-pdf',
+            'text' => 'icon-text',
+            'code' => 'icon-code',
+            'zip' => 'icon-zip',
+            'file' => 'icon-file',
+        ];
+
+        return $icons[$type] ?? 'icon-file';
     }
 }

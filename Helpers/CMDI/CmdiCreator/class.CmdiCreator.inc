@@ -113,7 +113,90 @@ class CmdiCreator
             $cmdiComponent->setCmdiComponent($rootNewComponents, $component, $data);
         }
 
+        $this->ensureRequiredProfileComponents($templateName, $template, $rootNewComponents);
+
         return $rootNewComponents;
+    }
+
+    /**
+     * Adds profile components that must remain present when they have no data.
+     *
+     * Required direct children are derived from the profile XSD. A form
+     * template may additionally mark an optional top-level item with
+     * emitEmpty="true" when downstream consumers require the empty container.
+     * Missing elements are inserted in the sequence defined by the XSD.
+     */
+    private function ensureRequiredProfileComponents($templateName, $template, $rootNewComponents)
+    {
+        $schemaFile = self::FORM_TEMPLATES_PATH . $templateName . '.xsd';
+        $schema = new \DOMDocument();
+        if (!is_file($schemaFile) || !$schema->load($schemaFile)) {
+            throw new \CmdiCreatorException('Unable to load the profile schema');
+        }
+
+        $xpath = new \DOMXPath($schema);
+        $xpath->registerNamespace('xs', 'http://www.w3.org/2001/XMLSchema');
+        $profileName = str_replace('"', '&quot;', $templateName);
+        $schemaElements = $xpath->query(
+            '//xs:element[@name="Components"]/xs:complexType/xs:sequence/' .
+            'xs:element[@name="' . $profileName . '"]/xs:complexType/xs:sequence/xs:element'
+        );
+        if (!$schemaElements || $schemaElements->length === 0) {
+            throw new \CmdiCreatorException('Unable to read the profile component structure');
+        }
+
+        $orderedNames = [];
+        $emitEmpty = [];
+        foreach ($schemaElements as $schemaElement) {
+            $name = $schemaElement->getAttribute('name');
+            if ($name === '') {
+                continue;
+            }
+            $orderedNames[] = $name;
+            $minOccurs = $schemaElement->hasAttribute('minOccurs')
+                ? (int) $schemaElement->getAttribute('minOccurs')
+                : 1;
+            if ($minOccurs > 0) {
+                $emitEmpty[$name] = TRUE;
+            }
+        }
+
+        foreach ($template->items->item as $item) {
+            if ((string) $item['emitEmpty'] === 'true') {
+                $emitEmpty[(string) $item['name']] = TRUE;
+            }
+        }
+
+        $root = dom_import_simplexml($rootNewComponents);
+        if (!$root) {
+            throw new \CmdiCreatorException('Unable to complete the profile components');
+        }
+
+        $existing = [];
+        foreach ($root->childNodes as $child) {
+            if ($child instanceof \DOMElement) {
+                $existing[$child->localName] = TRUE;
+            }
+        }
+
+        foreach ($orderedNames as $position => $name) {
+            if (empty($emitEmpty[$name]) || isset($existing[$name])) {
+                continue;
+            }
+
+            $followingNames = array_slice($orderedNames, $position + 1);
+            $anchor = NULL;
+            foreach ($root->childNodes as $child) {
+                if ($child instanceof \DOMElement && in_array($child->localName, $followingNames, TRUE)) {
+                    $anchor = $child;
+                    break;
+                }
+            }
+
+            $element = $root->ownerDocument->createElement($name);
+            $root->insertBefore($element, $anchor);
+            $existing[$name] = TRUE;
+        }
     }
 
 

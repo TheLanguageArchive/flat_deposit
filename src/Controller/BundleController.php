@@ -8,6 +8,7 @@ use Drupal\node\Entity\Node;
 use Drupal\Core\Session\AccountInterface;
 use Drupal\flat_deposit\Access\DepositWriteAccessTrait;
 use Drupal\flat_deposit\Entity\FlatBundleInterface;
+use Symfony\Component\HttpFoundation\RedirectResponse;
 
 class BundleController extends ControllerBase
 {
@@ -71,6 +72,21 @@ class BundleController extends ControllerBase
             ]);
 
         return $this->entityFormBuilder()->getForm($bundle, 'add');
+    }
+
+    /**
+     * Redirects the legacy canonical URI to the parent-aware browser URI.
+     */
+    public function canonical(FlatBundleInterface $flat_bundle)
+    {
+        if (\Drupal::moduleHandler()->moduleExists('flat_browser')
+            && !$flat_bundle->get('flat_parent')->isEmpty()) {
+            return new RedirectResponse($flat_bundle->toUrl('canonical')->toString(), 302);
+        }
+
+        return $this->entityTypeManager()
+            ->getViewBuilder('flat_bundle')
+            ->view($flat_bundle);
     }
 
     public function enterMetadata()

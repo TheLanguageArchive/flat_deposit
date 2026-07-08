@@ -8,3 +8,31 @@ flat-modal:
   dependencies:
     - core/jquery
     - core/drupalSettings
+
+external_source_tree:
+  version: 1.x
+  css:
+    component:
+      css/external_source_tree.css: {}
+  js:
+    js/external_source_tree.js: {}
+  dependencies:
+    - core/drupal
+    - core/once
+
+buttons:
+  version: 1.0.10
+  css:
+    component:
+      css/buttons.css: {}
+
+dashboard:
+  version: 1.0.1
+  css:
+    component:
+      css/dashboard.css: {}
+  js:
+    js/dashboard.js: {}
+  dependencies:
+    - core/drupal
+    - core/once

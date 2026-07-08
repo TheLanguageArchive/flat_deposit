@@ -1,0 +1,449 @@
+/* FLAT Deposit controls use the same visual language and colour tokens as FLAT Browser. */
+.flat-deposit-button-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  margin: 0 0.45rem 0.45rem 0;
+  vertical-align: middle;
+}
+
+.flat-deposit-button-wrap > .flat-deposit-button__icon {
+  position: absolute;
+  left: 14px;
+  z-index: 1;
+  width: 16px;
+  height: 16px;
+  color: var(--fb-text-main, #111827);
+  pointer-events: none;
+}
+
+.flat-deposit-button-wrap > .flat-deposit-button {
+  box-sizing: border-box;
+  min-height: 34px;
+  margin: 0 !important;
+  padding: 8px 16px 8px 38px !important;
+  border: 1px solid var(--fb-gray-300, #d1d5db) !important;
+  border-radius: 8px !important;
+  background: var(--fb-gray-100, #f3f4f6) !important;
+  background-image: none !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05) !important;
+  color: var(--fb-text-main, #111827) !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  line-height: 16px !important;
+  text-shadow: none !important;
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+  appearance: none;
+}
+
+.flat-deposit-button::before,
+.flat-deposit-button::after {
+  display: none !important;
+  content: none !important;
+}
+
+.flat-deposit-button-wrap > .flat-deposit-button:hover,
+.flat-deposit-button-wrap > .flat-deposit-button:focus-visible {
+  border-color: var(--fb-gray-400, #9ca3af) !important;
+  background: var(--fb-gray-200, #e5e7eb) !important;
+  color: var(--fb-text-main, #111827) !important;
+}
+
+.flat-deposit-button-wrap > .flat-deposit-button:focus-visible {
+  outline: 2px solid var(--fb-accent, #084c7c);
+  outline-offset: 2px;
+}
+
+.flat-deposit-button-wrap > .flat-deposit-button--primary {
+  border-color: var(--fb-accent, #084c7c) !important;
+  background: var(--fb-accent-subtle, #e6ecf4) !important;
+  color: var(--fb-accent, #084c7c) !important;
+}
+
+.flat-deposit-button-wrap--primary > .flat-deposit-button__icon {
+  color: var(--fb-accent, #084c7c);
+}
+
+.flat-deposit-button-wrap > .flat-deposit-button--primary:hover,
+.flat-deposit-button-wrap > .flat-deposit-button--primary:focus-visible {
+  border-color: var(--fb-accent-hover, #07426e) !important;
+  background: #d8e4ef !important;
+  color: var(--fb-accent-hover, #07426e) !important;
+}
+
+.flat-deposit-button-wrap > .flat-deposit-button--danger {
+  border-color: #fecaca !important;
+  background: #fef2f2 !important;
+  color: #b91c1c !important;
+}
+
+.flat-deposit-button-wrap--danger > .flat-deposit-button__icon {
+  color: #b91c1c;
+}
+
+.flat-deposit-button-wrap > .flat-deposit-button--danger:hover,
+.flat-deposit-button-wrap > .flat-deposit-button--danger:focus-visible {
+  border-color: #ef4444 !important;
+  background: #fee2e2 !important;
+  color: #991b1b !important;
+}
+
+.flat-deposit-button-wrap > .flat-deposit-button:disabled {
+  cursor: not-allowed;
+}
+
+/*
+ * The site theme's flat_browser_overrides.css resets padding via
+ * "#flat_cmdi_form_wrapper button" / "#flat_cmdi_form_wrapper .btn", both ID
+ * selectors that outrank the class-only selector above regardless of
+ * !important. Restate the icon-clearing padding under the same id so it wins
+ * for buttons rendered inside the CMDI metadata forms.
+ */
+#flat_cmdi_form_wrapper .flat-deposit-button-wrap > .flat-deposit-button {
+  padding: 8px 16px 8px 38px !important;
+}
+
+.flat-deposit-bundle-status {
+  --bundle-status-color: var(--fb-accent, #084c7c);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: fit-content;
+  min-width: 220px;
+  margin: 0 0 18px;
+  padding: 9px 14px 9px 10px;
+  border: 1px solid color-mix(in srgb, var(--bundle-status-color) 35%, white);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--bundle-status-color) 7%, white);
+  color: var(--bundle-status-color);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.flat-deposit-bundle-status__illustration {
+  flex: 0 0 auto;
+  width: 54px;
+  height: 54px;
+}
+
+.bundle-box__face {
+  fill: currentColor;
+  fill-opacity: 0.10;
+}
+
+.bundle-box__flap,
+.bundle-box__tape {
+  fill: currentColor;
+  fill-opacity: 0.18;
+}
+
+.bundle-box__badge {
+  fill: var(--fb-bg-main, #fff);
+  stroke-width: 2.5;
+}
+
+.bundle-box__badge-mark {
+  fill: none;
+  stroke-width: 2.5;
+}
+
+.flat-deposit-bundle-status__copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  line-height: 1.2;
+}
+
+.flat-deposit-bundle-status__eyebrow {
+  color: var(--fb-text-muted, #6b7280);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.flat-deposit-bundle-status__copy strong {
+  color: var(--bundle-status-color);
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.flat-deposit-bundle-status--open {
+  --bundle-status-color: var(--fb-accent, #084c7c);
+}
+
+.flat-deposit-bundle-status--valid {
+  --bundle-status-color: #166534;
+}
+
+.flat-deposit-bundle-status--failed {
+  --bundle-status-color: #b91c1c;
+}
+
+.flat-deposit-bundle-status--validating,
+.flat-deposit-bundle-status--processing {
+  --bundle-status-color: #92400e;
+}
+
+body.dark-mode .flat-deposit-button-wrap > .flat-deposit-button--danger {
+  border-color: #7f1d1d !important;
+  background: #3b1d22 !important;
+  color: #fecaca !important;
+}
+
+/* Match the raised control surface used by FLAT Browser in dark mode. */
+body.dark-mode .flat-deposit-button-wrap > .flat-deposit-button--default {
+  border-color: #5a5a5a !important;
+  background: #474747 !important;
+  color: #f5f5f5 !important;
+}
+
+body.dark-mode .flat-deposit-button-wrap--default > .flat-deposit-button__icon {
+  color: #f5f5f5;
+}
+
+body.dark-mode .flat-deposit-button-wrap > .flat-deposit-button--default:hover,
+body.dark-mode .flat-deposit-button-wrap > .flat-deposit-button--default:focus-visible {
+  border-color: #6b6b6b !important;
+  background: #525252 !important;
+  color: #fff !important;
+}
+
+/* A tinted surface keeps the accent legible without becoming visually loud. */
+body.dark-mode .flat-deposit-button-wrap > .flat-deposit-button--primary {
+  border-color: #38bdf8 !important;
+  background: #173244 !important;
+  color: #bae6fd !important;
+}
+
+body.dark-mode .flat-deposit-button-wrap--primary > .flat-deposit-button__icon {
+  color: #bae6fd;
+}
+
+body.dark-mode .flat-deposit-button-wrap > .flat-deposit-button--primary:hover,
+body.dark-mode .flat-deposit-button-wrap > .flat-deposit-button--primary:focus-visible {
+  border-color: #7dd3fc !important;
+  background: #1d4057 !important;
+  color: #e0f2fe !important;
+}
+
+body.dark-mode .flat-deposit-button-wrap > .flat-deposit-button--danger:hover,
+body.dark-mode .flat-deposit-button-wrap > .flat-deposit-button--danger:focus-visible {
+  border-color: #ef4444 !important;
+  background: #4c2027 !important;
+  color: #fee2e2 !important;
+}
+
+body.dark-mode .flat-deposit-bundle-status {
+  border-color: color-mix(in srgb, var(--bundle-status-color) 55%, #525252);
+  background: color-mix(in srgb, var(--bundle-status-color) 16%, #242424);
+}
+
+body.dark-mode .flat-deposit-bundle-status--valid {
+  --bundle-status-color: #86efac;
+}
+
+body.dark-mode .flat-deposit-bundle-status--failed {
+  --bundle-status-color: #fca5a5;
+}
+
+body.dark-mode .flat-deposit-bundle-status--validating,
+body.dark-mode .flat-deposit-bundle-status--processing {
+  --bundle-status-color: #fcd34d;
+}
+
+body.dark-mode .bundle-box__badge {
+  fill: #242424;
+}
+
+.flat-deposit-link-icon,
+.flat-deposit-modal-close svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+}
+
+.flat-deposit-modal-close {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0 !important;
+  border: 1px solid transparent !important;
+  border-radius: 8px !important;
+  background: transparent !important;
+  color: var(--fb-text-muted, #6b7280) !important;
+  opacity: 1 !important;
+}
+
+.flat-deposit-modal-close:hover,
+.flat-deposit-modal-close:focus-visible {
+  border-color: var(--fb-border, #e5e7eb) !important;
+  background: var(--fb-gray-50, #f9fafb) !important;
+  color: var(--fb-text-main, #111827) !important;
+}
+
+/*
+ * The site theme has legacy bundle-action rules with ID selectors and
+ * !important declarations. Keep these scoped overrides more specific so the
+ * module palette and its SVGs win without affecting buttons elsewhere.
+ */
+body form#bundle-actions-block-form .flat-deposit-button-wrap > button.flat-deposit-button--default {
+  border-color: var(--fb-gray-300, #d1d5db) !important;
+  background: var(--fb-gray-100, #f3f4f6) !important;
+  color: var(--fb-gray-800, #1f2937) !important;
+}
+
+body form#bundle-actions-block-form .flat-deposit-button-wrap > button.flat-deposit-button--default:hover,
+body form#bundle-actions-block-form .flat-deposit-button-wrap > button.flat-deposit-button--default:focus-visible {
+  border-color: var(--fb-gray-400, #9ca3af) !important;
+  background: var(--fb-gray-200, #e5e7eb) !important;
+  color: var(--fb-gray-900, #111827) !important;
+}
+
+body form#bundle-actions-block-form button#edit-enter-metadata.flat-deposit-button--primary,
+body form#bundle-actions-block-form button#edit-validate-bundle.flat-deposit-button--primary,
+body form#bundle-actions-block-form button#edit-archive-bundle.flat-deposit-button--primary {
+  border-color: var(--fb-accent, #084c7c) !important;
+  background: var(--fb-accent-subtle, #e6ecf4) !important;
+  color: var(--fb-accent, #084c7c) !important;
+}
+
+body form#bundle-actions-block-form button#edit-enter-metadata.flat-deposit-button--primary:hover,
+body form#bundle-actions-block-form button#edit-validate-bundle.flat-deposit-button--primary:hover,
+body form#bundle-actions-block-form button#edit-archive-bundle.flat-deposit-button--primary:hover {
+  border-color: var(--fb-accent-hover, #07426e) !important;
+  background: #d8e4ef !important;
+  color: var(--fb-accent-hover, #07426e) !important;
+}
+
+body form#bundle-actions-block-form button#edit-delete-bundle.flat-deposit-button--danger {
+  border-color: #ef9a9a !important;
+  background: #fef2f2 !important;
+  color: #991b1b !important;
+}
+
+body form#bundle-actions-block-form button#edit-delete-bundle.flat-deposit-button--danger:hover,
+body form#bundle-actions-block-form button#edit-delete-bundle.flat-deposit-button--danger:focus-visible {
+  border-color: #dc2626 !important;
+  background: #fee2e2 !important;
+  color: #7f1d1d !important;
+}
+
+body form#bundle-actions-block-form button#edit-enter-metadata.flat-deposit-button:disabled,
+body form#bundle-actions-block-form button#edit-edit-metadata.flat-deposit-button:disabled,
+body form#bundle-actions-block-form button#edit-validate-bundle.flat-deposit-button:disabled,
+body form#bundle-actions-block-form button#edit-reopen-bundle.flat-deposit-button:disabled,
+body form#bundle-actions-block-form button#edit-archive-bundle.flat-deposit-button:disabled,
+body form#bundle-actions-block-form button#edit-edit-bundle.flat-deposit-button:disabled,
+body form#bundle-actions-block-form button#edit-delete-bundle.flat-deposit-button:disabled {
+  border-color: var(--fb-gray-300, #d1d5db) !important;
+  background: var(--fb-gray-100, #f3f4f6) !important;
+  color: var(--fb-gray-500, #6b7280) !important;
+  opacity: 1 !important;
+}
+
+body form#bundle-actions-block-form button#edit-enter-metadata.flat-deposit-button::before,
+body form#bundle-actions-block-form button#edit-edit-metadata.flat-deposit-button::before,
+body form#bundle-actions-block-form button#edit-validate-bundle.flat-deposit-button::before,
+body form#bundle-actions-block-form button#edit-reopen-bundle.flat-deposit-button::before,
+body form#bundle-actions-block-form button#edit-archive-bundle.flat-deposit-button::before,
+body form#bundle-actions-block-form button#edit-edit-bundle.flat-deposit-button::before,
+body form#bundle-actions-block-form button#edit-delete-bundle.flat-deposit-button::before,
+body form#bundle-actions-block-form button#edit-enter-metadata.flat-deposit-button::after,
+body form#bundle-actions-block-form button#edit-edit-metadata.flat-deposit-button::after,
+body form#bundle-actions-block-form button#edit-validate-bundle.flat-deposit-button::after,
+body form#bundle-actions-block-form button#edit-reopen-bundle.flat-deposit-button::after,
+body form#bundle-actions-block-form button#edit-archive-bundle.flat-deposit-button::after,
+body form#bundle-actions-block-form button#edit-edit-bundle.flat-deposit-button::after,
+body form#bundle-actions-block-form button#edit-delete-bundle.flat-deposit-button::after {
+  display: none !important;
+  content: none !important;
+  background-image: none !important;
+}
+
+/* The one action that advances the current bundle workflow. */
+body form#bundle-actions-block-form button#edit-enter-metadata.flat-deposit-button--next,
+body form#bundle-actions-block-form button#edit-validate-bundle.flat-deposit-button--next,
+body form#bundle-actions-block-form button#edit-archive-bundle.flat-deposit-button--next {
+  border-color: #2e7d32 !important;
+  background: #e8f5e9 !important;
+  color: #1b5e20 !important;
+}
+
+body form#bundle-actions-block-form .flat-deposit-button-wrap:has(> button.flat-deposit-button--next) > .flat-deposit-button__icon {
+  color: #1b5e20 !important;
+}
+
+body form#bundle-actions-block-form button#edit-enter-metadata.flat-deposit-button--next:hover,
+body form#bundle-actions-block-form button#edit-enter-metadata.flat-deposit-button--next:focus-visible,
+body form#bundle-actions-block-form button#edit-validate-bundle.flat-deposit-button--next:hover,
+body form#bundle-actions-block-form button#edit-validate-bundle.flat-deposit-button--next:focus-visible,
+body form#bundle-actions-block-form button#edit-archive-bundle.flat-deposit-button--next:hover,
+body form#bundle-actions-block-form button#edit-archive-bundle.flat-deposit-button--next:focus-visible {
+  border-color: #1b5e20 !important;
+  background: #d0ead3 !important;
+  color: #14532d !important;
+}
+
+body.dark-mode form#bundle-actions-block-form button#edit-enter-metadata.flat-deposit-button--next,
+body.dark-mode form#bundle-actions-block-form button#edit-validate-bundle.flat-deposit-button--next,
+body.dark-mode form#bundle-actions-block-form button#edit-archive-bundle.flat-deposit-button--next {
+  border-color: #4ade80 !important;
+  background: #163322 !important;
+  color: #bbf7d0 !important;
+}
+
+body.dark-mode form#bundle-actions-block-form .flat-deposit-button-wrap:has(> button.flat-deposit-button--next) > .flat-deposit-button__icon {
+  color: #bbf7d0 !important;
+}
+
+/* Resource rows reuse the FLAT Browser media-icon sprite and palette. */
+.flat-deposit-resource {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+}
+
+.flat-deposit-resource__icon {
+  --icon-paper: #505050;
+  --icon-inner: currentColor;
+  display: inline-flex;
+  flex: 0 0 20px;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  color: var(--fb-text-main, #111827);
+}
+
+.flat-deposit-resource__icon .icon-svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+  fill: currentColor;
+  stroke: currentColor;
+}
+
+.flat-deposit-resource__icon.icon-pdf { --icon-inner: #b91c1c; }
+.flat-deposit-resource__icon.icon-audio { --icon-inner: #6d28d9; }
+.flat-deposit-resource__icon.icon-video { --icon-inner: #1d4ed8; }
+.flat-deposit-resource__icon.icon-text { --icon-inner: #475569; }
+.flat-deposit-resource__icon.icon-zip { --icon-inner: #c2410c; }
+.flat-deposit-resource__icon.icon-code { --icon-inner: #0f766e; }
+.flat-deposit-resource__icon.icon-image {
+  --icon-inner-mountains: #15803d;
+  --icon-inner-sun: #facc15;
+}
+
+.flat-deposit-resource__name {
+  color: var(--fb-text-main, #111827);
+  font-weight: 500;
+}
+
+body.dark-mode .flat-deposit-resource__icon {
+  --icon-bg: #fff;
+  --icon-paper: #94a3b8;
+}

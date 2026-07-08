@@ -122,7 +122,7 @@ class CollectionAddForm extends FormBase
       '#ajax' => [
         'callback' => [$this, 'selectProfileNameAjaxCallback'],
         'wrapper' => 'template-form',
-        'method' => 'replace',
+        'method' => 'replaceWith',
         'effect' => 'fade',
       ],
     ];

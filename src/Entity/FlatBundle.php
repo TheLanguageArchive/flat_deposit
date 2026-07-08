@@ -7,6 +7,7 @@ use Drupal\Core\Entity\EntityChangedTrait;
 use Drupal\Core\Entity\EntityStorageInterface;
 use Drupal\Core\Entity\EntityTypeInterface;
 use Drupal\Core\Field\BaseFieldDefinition;
+use Drupal\Core\Url;
 use Drupal\flat_deposit\Helper\FlatBundleHelper;
 use Drupal\user\EntityOwnerTrait;
 
@@ -101,6 +102,26 @@ class FlatBundle extends ContentEntityBase implements FlatBundleInterface {
    */
   public function getTitle() {
     return $this->label();
+  }
+
+  /**
+   * {@inheritdoc}
+   *
+   * Staging bundles open in the collection browser with their parent node as
+   * the tree context. The legacy entity route remains as a redirect fallback.
+   */
+  public function toUrl($rel = 'canonical', array $options = []) {
+    if ($rel === 'canonical'
+      && !$this->isNew()
+      && \Drupal::moduleHandler()->moduleExists('flat_browser')
+      && !$this->get('flat_parent')->isEmpty()) {
+      return Url::fromRoute('flat_browser.bundle', [
+        'node' => $this->get('flat_parent')->target_id,
+        'flat_bundle' => $this->id(),
+      ], $options);
+    }
+
+    return parent::toUrl($rel, $options);
   }
 
   /**

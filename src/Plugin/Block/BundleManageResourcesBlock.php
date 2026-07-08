@@ -32,6 +32,13 @@ class BundleManageResourcesBlock extends BlockBase
      */
     protected function blockAccess(AccountInterface $account)
     {
+        // The parent-aware browser route renders this form inside its bundle
+        // pane. Suppress the separately placed theme-region block there.
+        if (\Drupal::routeMatch()->getRouteName() === 'flat_browser.bundle') {
+            return AccessResult::forbidden()
+                ->addCacheContexts(['route']);
+        }
+
         return AccessResult::allowedIfHasPermission($account, 'use deposit module');
     }
 }

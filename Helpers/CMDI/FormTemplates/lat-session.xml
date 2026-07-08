@@ -413,7 +413,7 @@ Additional field is data. Data items are hidden in drupal. Required info is the 
                 </item>
             </item>
         </item>
-        <item id="fieldset_20" name="Actors" type="Composite" minOccurrence="0">
+        <item id="fieldset_20" name="Actors" type="Composite" minOccurrence="0" emitEmpty="true">
             <type>fieldset</type>
             <title>Actors</title>
             <item id="fieldset_21" name="descriptions" type="Composite" minOccurrence="0">

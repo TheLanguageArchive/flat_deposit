@@ -119,3 +119,11 @@ flat_deposit.delete_all_notifications:
     parameters:
       user:
         type: 'entity:user'
+
+flat_deposit.dashboard:
+  path: '/dashboard'
+  defaults:
+    _controller: '\Drupal\flat_deposit\Controller\DashboardController::dashboard'
+    _title: 'Dashboard'
+  requirements:
+    _permission: 'use deposit module'

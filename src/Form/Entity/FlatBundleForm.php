@@ -5,7 +5,9 @@ namespace Drupal\flat_deposit\Form\Entity;
 use Drupal\Core\Entity\ContentEntityForm;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\file\Entity\File;
+use Drupal\flat_deposit\Form\BundleMetadataAjaxHelper;
 use Drupal\flat_deposit\Helper\FlatBundleHelper;
+use Symfony\Component\HttpFoundation\JsonResponse;
 
 /**
  * Add/edit form for FLAT bundle entities.
@@ -86,7 +88,95 @@ class FlatBundleForm extends ContentEntityForm {
       $form['flat_parent']['widget']['#options'] = ['_none' => $this->t('- Select a collection -')] + $this->getUserCollectionOptions();
     }
 
+    // External data is uploaded out-of-band below the user's directory in
+    // the configured external:// root. Let the depositor select that existing
+    // directory instead of silently creating a new empty directory on save.
+    $external_options = $this->getExternalDirectoryOptions();
+    $external_default = NULL;
+    if (!$this->entity->get('flat_original_path')->isEmpty()
+      && str_starts_with($this->entity->get('flat_original_path')->value, 'external://')) {
+      $external_default = $this->entity->get('flat_original_path')->value;
+    }
+    $form['external_source_browser'] = [
+      '#type' => 'fieldset',
+      '#title' => $this->t('External data directory'),
+      '#description' => $this->t('Choose the folder containing the files for this bundle.'),
+      '#weight' => 7,
+      '#states' => [
+        'visible' => [
+          ':input[name="flat_source"]' => ['value' => 'external'],
+        ],
+      ],
+    ];
+    $form['external_source_browser']['external_source_path'] = [
+      '#type' => 'select',
+      '#title' => $this->t('Folder'),
+      '#options' => $external_options,
+      '#empty_option' => $external_options
+        ? $this->t('- Select a directory -')
+        : $this->t('- No directories available -'),
+      '#default_value' => $external_default,
+      '#parents' => ['external_source_path'],
+      '#attributes' => [
+        'class' => ['external-source-tree-source'],
+      ],
+      '#states' => [
+        'required' => [
+          ':input[name="flat_source"]' => ['value' => 'external'],
+        ],
+      ],
+    ];
+    $form['#attached']['library'][] = 'flat_deposit/external_source_tree';
+
     return $form;
+  }
+
+  /**
+   * Returns external upload directories available to the current user.
+   *
+   * Directory values use the external:// stream-wrapper URI while labels are
+   * relative to the user's upload root. Symlinks are not followed.
+   *
+   * @return string[]
+   *   Directory labels keyed by external:// URI.
+   */
+  protected function getExternalDirectoryOptions() {
+    $configured_root = $this->config('flat_deposit.settings')
+      ->get('flat_deposit_general.external');
+    $user_name = str_replace('@', '_at_', $this->currentUser()->getAccountName());
+    $user_root = $configured_root ? rtrim($configured_root, '/') . '/' . $user_name : NULL;
+
+    if (!$user_root || !is_dir($user_root) || !is_readable($user_root)) {
+      return [];
+    }
+
+    $options = [];
+    try {
+      $iterator = new \RecursiveIteratorIterator(
+        new \RecursiveDirectoryIterator($user_root, \FilesystemIterator::SKIP_DOTS),
+        \RecursiveIteratorIterator::SELF_FIRST
+      );
+      foreach ($iterator as $item) {
+        if (!$item->isDir() || $item->isLink()) {
+          continue;
+        }
+
+        $relative_path = substr($item->getPathname(), strlen($user_root) + 1);
+        if ($relative_path !== '') {
+          $uri = 'external://' . $user_name . '/' . str_replace(DIRECTORY_SEPARATOR, '/', $relative_path);
+          $options[$uri] = str_replace(DIRECTORY_SEPARATOR, ' / ', $relative_path);
+        }
+      }
+    }
+    catch (\UnexpectedValueException $exception) {
+      \Drupal::logger('flat_deposit')->warning('Unable to list external upload directories for %user: %message', [
+        '%user' => $this->currentUser()->getAccountName(),
+        '%message' => $exception->getMessage(),
+      ]);
+    }
+    natcasesort($options);
+
+    return $options;
   }
 
   /**
@@ -123,10 +213,14 @@ class FlatBundleForm extends ContentEntityForm {
     $parent = $entity->get('flat_parent')->entity;
     $entity->set('flat_parent_title', $parent ? $parent->label() : 'unassigned');
 
-    if ($entity->get('flat_source')->value === 'external') {
-      $user_name = str_replace('@', '_at_', $this->currentUser()->getAccountName());
-      $collection = $entity->get('flat_parent_title')->value;
-      $entity->set('flat_original_path', "external://$user_name/$collection/" . $entity->label());
+    $external_path = $form_state->getValue('external_source_path');
+    if ($external_path) {
+      // A directory chosen in the external-source browser is authoritative.
+      // This also protects against custom AJAX wrappers submitting a stale
+      // flat_source widget value while correctly submitting the directory.
+      $entity->set('flat_source', 'external');
+      $entity->set('flat_original_path', $external_path);
+      $entity->set('flat_location', $external_path);
     }
 
     return $entity;
@@ -143,6 +237,14 @@ class FlatBundleForm extends ContentEntityForm {
     $cmdi_option = $entity->get('flat_cmdi_option')->value;
     $is_update = $entity->get('flat_type')->value === 'update';
     $fid = $entity->get('flat_cmdi_file')->target_id;
+
+    if ($entity->get('flat_source')->value === 'external') {
+      $external_path = $entity->get('flat_original_path')->value;
+      $external_options = $this->getExternalDirectoryOptions();
+      if (!$external_path || !isset($external_options[$external_path])) {
+        $form_state->setErrorByName('external_source_path', $this->t('Select a valid external data directory.'));
+      }
+    }
 
     if (in_array($cmdi_option, ['import', 'template'], TRUE) && !$is_update) {
       if (!$fid) {
@@ -208,13 +310,9 @@ class FlatBundleForm extends ContentEntityForm {
       $resource_dir = $entity->get('flat_original_path')->value;
     }
     else {
-      // External source: the depositor drops files into a directory under the
-      // configured external:// root. That directory is both the "live"
-      // location (flat_location, read by the manage-resources form and frozen
-      // at validation) and the return target on unfreeze (flat_original_path).
-      $resource_dir = "external://$user_name/$collection/$bundle_name";
-      $entity->set('flat_original_path', $resource_dir);
-      $entity->set('flat_location', $resource_dir);
+      // External source: use the existing upload directory selected in the
+      // form. It is both the live location and the unfreeze return target.
+      $resource_dir = $entity->get('flat_original_path')->value;
     }
 
     $file_system = \Drupal::service('file_system');
@@ -240,7 +338,40 @@ class FlatBundleForm extends ContentEntityForm {
     $result = parent::save($form, $form_state);
 
     $this->messenger()->addStatus($this->t('Bundle %title has been saved.', ['%title' => $entity->label()]));
-    $form_state->setRedirect('entity.flat_bundle.canonical', ['flat_bundle' => $entity->id()]);
+    $request = \Drupal::request();
+    $is_flat_browser_ajax = $request->query->get('ajax_flat_browser')
+      || $request->headers->get('X-Requested-With') === 'XMLHttpRequest';
+    if ($is_flat_browser_ajax) {
+      // Entity forms normally issue a 303 redirect after saving. Return the
+      // bundle controls as flat_browser JSON instead, keeping the result in
+      // the pane that contained the add form.
+      $bundle_build = BundleMetadataAjaxHelper::buildBundlePane($entity);
+      $results_html = (string) \Drupal::service('renderer')->renderRoot($bundle_build);
+      $parent_id = $entity->get('flat_parent')->target_id;
+
+      $form_state->setResponse(new JsonResponse([
+        'results' => $results_html,
+        'node_id' => $parent_id ?: 'root',
+        'collection_title' => $entity->label(),
+        'show_tabs' => FALSE,
+        'table_html' => '',
+        'viewers_html' => '',
+        'meta_html' => '',
+        'active_view' => 'list',
+        'active_tab' => 'browse',
+        'is_collection' => TRUE,
+        'is_browser_active' => TRUE,
+        'cb_view' => 'bundle',
+        'canonical_url' => $entity->toUrl('canonical')->toString(),
+        'action_buttons' => [],
+        'actions_html' => '',
+        'attachments' => $bundle_build['#attached'] ?? [],
+        'assets' => ['js' => [], 'css' => []],
+      ]));
+    }
+    else {
+      $form_state->setRedirect('entity.flat_bundle.canonical', ['flat_bundle' => $entity->id()]);
+    }
 
     return $result;
   }

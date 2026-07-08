@@ -29,20 +29,15 @@ class BundleActionsBlockForm extends FormBase
      * {@inheritdoc}
      * Bundle Actions block.
      */
-    public function buildForm(array $form, FormStateInterface $form_state)
+    public function buildForm(array $form, FormStateInterface $form_state, $flat_bundle = NULL)
     {
-        $node = \Drupal::routeMatch()->getParameter('flat_bundle');
+        $embedded = $flat_bundle instanceof \Drupal\flat_deposit\Entity\FlatBundleInterface;
+        $node = $flat_bundle instanceof \Drupal\flat_deposit\Entity\FlatBundleInterface
+            ? $flat_bundle
+            : \Drupal::routeMatch()->getParameter('flat_bundle');
         if ($node instanceof \Drupal\flat_deposit\Entity\FlatBundleInterface) {
             {
-
-                $form['actions']['bundle_image'] = array(
-                    '#type' => 'image_button',
-                    '#value' => t('Bundle image'),
-                    '#disabled' => TRUE,
-                    '#prefix' => '<div><br></div>',
-                    '#src' => '',
-
-                );
+                $form['#flat_bundle'] = $node;
 
                 $form['actions']['container'] = array(
                     '#type' => 'container',
@@ -63,6 +58,18 @@ class BundleActionsBlockForm extends FormBase
                     '#description' => t('Edit the metadata for this bundle'),
                     '#access' => TRUE,
                 );
+
+                if ($embedded) {
+                    foreach (['enter_metadata', 'edit_metadata'] as $metadata_action) {
+                        $form['actions'][$metadata_action]['#ajax'] = [
+                            'callback' => [$this, 'openMetadataFormAjax'],
+                            'wrapper' => 'flat-browser-bundle-pane',
+                            'effect' => 'fade',
+                        ];
+                        $form['actions'][$metadata_action]['#executes_submit_callback'] = FALSE;
+                        $form['actions'][$metadata_action]['#limit_validation_errors'] = [];
+                    }
+                }
 
                 $form['actions']['markup_1'] = array(
                     '#markup' => '<br>'
@@ -124,6 +131,34 @@ class BundleActionsBlockForm extends FormBase
                 return $form;
             }
         }
+    }
+
+    /**
+     * Replaces the embedded bundle pane with its enter/edit metadata form.
+     */
+    public function openMetadataFormAjax(array &$form, FormStateInterface $form_state)
+    {
+        $bundle = $form['#flat_bundle'] ?? NULL;
+        if (!$bundle instanceof \Drupal\flat_deposit\Entity\FlatBundleInterface) {
+            return $form;
+        }
+
+        $trigger = $form_state->getTriggeringElement();
+        $is_edit = (string) ($trigger['#value'] ?? '') === 'Edit metadata for bundle';
+        $form_class = $is_edit
+            ? 'Drupal\\flat_deposit\\Form\\BundleEditCmdiForm'
+            : 'Drupal\\flat_deposit\\Form\\BundleEnterCmdiForm';
+        $metadata_form = \Drupal::formBuilder()->getForm($form_class, $bundle);
+        $metadata_form['#action'] = \Drupal\Core\Url::fromRoute(
+            $is_edit ? 'flat_deposit.edit_metadata' : 'flat_deposit.enter_metadata',
+            ['flat_bundle' => $bundle->id()]
+        )->toString();
+
+        return [
+            '#type' => 'container',
+            '#attributes' => ['id' => 'flat-browser-bundle-pane'],
+            'metadata_form' => $metadata_form,
+        ];
     }
 
     /**
