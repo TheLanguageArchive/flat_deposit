@@ -11,12 +11,30 @@ use Drupal\Core\Ajax\AjaxResponse;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Ajax\RedirectCommand;
+use Drupal\flat_deposit\Cmdi\Creator\CmdiCreator;
+use Drupal\flat_deposit\Cmdi\Creator\CmdiCreatorException;
 use Drupal\flat_deposit\Helper\FlatTuque;
 
+use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\HttpFoundation\Request;
 
 class CollectionAddForm extends FormBase
 {
+
+  /**
+   * Constructs the collection metadata form.
+   */
+  public function __construct(protected CmdiCreator $cmdiCreator)
+  {
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public static function create(ContainerInterface $container): static
+  {
+    return new static($container->get('flat_deposit.cmdi_creator'));
+  }
 
   /**
    * {@inheritdoc}
@@ -431,19 +449,16 @@ class CollectionAddForm extends FormBase
         //*******************//
         // Generate Cmdi file//
         //*******************//
-        \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'Helpers/CMDI/CmdiCreator/class.CmdiCreator');
         \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'Helpers/CMDI/CmdiPreset/class.CmdiValueExtractor');
 
         $templateName = $form_state->get(['selected']);
         $owner = $form_state->getValue(['owner']);
         $form_data = \CmdiValueExtractor::extract($form_state);
 
-        $creator = new \CmdiCreator();
-
         try {
-          $creator->setCmdi($templateName, $form_data, $owner);
-          $cmdi = $creator->getCmdi();
-        } catch (\CmdiCreatorException $e) {
+          $this->cmdiCreator->setCmdi($templateName, $form_data, $owner);
+          $cmdi = $this->cmdiCreator->getCmdi();
+        } catch (CmdiCreatorException $e) {
           $form_state->setErrorByName('error', $e->getMessage());
           return $form;
         }

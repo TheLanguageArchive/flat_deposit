@@ -73,3 +73,40 @@
 .flat-deposit-dashboard__table tbody tr:last-child td {
   border-bottom: 0;
 }
+
+.flat-deposit-dashboard__bundles-table th.select-all,
+.flat-deposit-dashboard__bundles-table td.select-all {
+  width: 42px;
+  padding-right: 8px;
+  padding-left: 12px;
+  text-align: center;
+}
+
+.flat-deposit-dashboard__bundles-table input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: var(--fb-accent, #084c7c);
+  cursor: pointer;
+}
+
+.flat-deposit-dashboard__bundles-table input[type="checkbox"]:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.flat-deposit-dashboard__row--ineligible {
+  color: var(--fb-text-muted, #6b7280);
+  background: var(--fb-gray-50, #f9fafb);
+}
+
+.flat-deposit-dashboard__batch-action-select {
+  width: min(100%, 320px);
+}
+
+.flat-deposit-dashboard__batch-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}

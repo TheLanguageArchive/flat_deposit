@@ -346,7 +346,7 @@ class Bundle extends SIP
 
         FlatReport::createForBundle(
             $this->node->getOwnerId(),
-            sprintf("Result of processing bundle %s", $bundle),
+            FlatReport::workflowTitle($bundle, $action, $succeeded),
             $summary,
             $body
         );
@@ -359,15 +359,29 @@ class Bundle extends SIP
 
         $this->logging('Starting customRollback');
 
-        // bundles need to unfreeze (if frozen) during rollback
-        $move = FlatBundleHelper::moveBundleData($this->node, 'data', 'unfreeze');
-        $move = FlatBundleHelper::moveBundleData($this->node, 'metadata', 'unfreeze');
+        // A failed validation returns an editable bundle to its original
+        // source. A failed archive, however, started from an already valid,
+        // frozen bundle; keep that frozen staging data intact so Archive can
+        // be retried without running validation again. DoorKeeper rolls any
+        // resource it moved back into the frozen directory before returning.
+        if ($this->test) {
+            $data_location = FlatBundleHelper::moveBundleData($this->node, 'data', 'unfreeze');
+            FlatBundleHelper::moveBundleData($this->node, 'metadata', 'unfreeze');
+            if ($data_location) {
+                $this->node->set('flat_location', $data_location);
+            }
+        }
 
         // inform the depositor of the failure
         $this->createReport(FALSE, $message);
 
-        //set status of bundle
-        $this->node->set('flat_bundle_status', 'failed');
+        // Preserve which workflow step failed. A bundle whose validation
+        // succeeded remains eligible for a direct archive retry when a later
+        // DoorKeeper/Fedora step fails.
+        $failure_status = $this->test
+            ? FlatBundle::STATUS_FAILED
+            : FlatBundle::STATUS_ARCHIVE_FAILED;
+        $this->node->set('flat_bundle_status', $failure_status);
         $this->node->save();
 
         $this->logging('Finishing customRollback');

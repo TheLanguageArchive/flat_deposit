@@ -1,41 +1,33 @@
 <?php
 
-spl_autoload_register('autoload_cmdicreator');
+declare(strict_types=1);
 
-function autoload_cmdicreator($class)
-{
-    $classes = [
-        'CmdiComponent',
-        'CmdiComposite',
-        'CmdiLeaf',
-    ];
-    if (!in_array(ltrim($class, '\\'), $classes, TRUE)) {
-        return;
-    }
+namespace Drupal\flat_deposit\Cmdi\Creator;
 
-    \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'Helpers/CMDI/CmdiCreator/class.CmdiComponent');
-    \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'Helpers/CMDI/CmdiCreator/class.CmdiComposite');
-    \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'Helpers/CMDI/CmdiCreator/class.CmdiLeaf');
-}
+use DOMDocument;
+use DOMElement;
+use DOMXPath;
+use SimpleXMLElement;
 
-class CmdiCreatorException extends Exception
-{
-}
 /**
  * Class for building a CMDI xml based on drupal form data and a form template
  */
-#[AllowDynamicProperties]
 class CmdiCreator
 {
 
 
-    const FORM_TEMPLATES_PATH = __DIR__ . '/../FormTemplates/';
+    const FORM_TEMPLATES_PATH = __DIR__ . '/../../../Helpers/CMDI/FormTemplates/';
 
 
     /**
      * @var $cmdi CmdiHandler object containing the fully generated cmdi
      */
     private $cmdi;
+
+    /**
+     * Component document currently being assembled.
+     */
+    private SimpleXMLElement $components;
 
 
 
@@ -73,10 +65,10 @@ class CmdiCreator
 
         try {
             $tree = $this->getTree($form_data, $owner);
-            $components = $this->setCmdiComponents($templateName, $form_data);
+            $components = $this->buildComponents($templateName, $form_data);
             $this->cmdi = $this->mergeTreeAndComponents($tree, $components);
-        } catch (\CmdiCreatorException $e) {
-            throw new \CmdiCreatorException($e->getMessage());
+        } catch (CmdiCreatorException $e) {
+            throw new CmdiCreatorException($e->getMessage(), 0, $e);
         }
     }
 
@@ -89,7 +81,7 @@ class CmdiCreator
      *
      * @param null $data
      */
-    private function setCmdiComponents($templateName, $data = null)
+    public function buildComponents(string $templateName, array $data = []): SimpleXMLElement
     {
 
         $fName = self::FORM_TEMPLATES_PATH . $templateName . '.xml';
@@ -97,7 +89,7 @@ class CmdiCreator
         $template = simplexml_load_file($fName);
 
         if (!$template) {
-            throw new \CmdiCreatorException('Unable to load template file');
+            throw new CmdiCreatorException('Unable to load template file');
         }
 
         $this->components = simplexml_load_string('<Components></Components>');
@@ -107,8 +99,7 @@ class CmdiCreator
         // add child elements for each field specified in the template
         foreach ($template->items->item as $component) {
 
-            $className = "Cmdi" . (string)$component['type'];
-            $cmdiComponent = new $className();
+            $cmdiComponent = CmdiComponent::create((string) $component['type']);
 
             $cmdiComponent->setCmdiComponent($rootNewComponents, $component, $data);
         }
@@ -129,12 +120,12 @@ class CmdiCreator
     private function ensureRequiredProfileComponents($templateName, $template, $rootNewComponents)
     {
         $schemaFile = self::FORM_TEMPLATES_PATH . $templateName . '.xsd';
-        $schema = new \DOMDocument();
+        $schema = new DOMDocument();
         if (!is_file($schemaFile) || !$schema->load($schemaFile)) {
-            throw new \CmdiCreatorException('Unable to load the profile schema');
+            throw new CmdiCreatorException('Unable to load the profile schema');
         }
 
-        $xpath = new \DOMXPath($schema);
+        $xpath = new DOMXPath($schema);
         $xpath->registerNamespace('xs', 'http://www.w3.org/2001/XMLSchema');
         $profileName = str_replace('"', '&quot;', $templateName);
         $schemaElements = $xpath->query(
@@ -142,7 +133,7 @@ class CmdiCreator
             'xs:element[@name="' . $profileName . '"]/xs:complexType/xs:sequence/xs:element'
         );
         if (!$schemaElements || $schemaElements->length === 0) {
-            throw new \CmdiCreatorException('Unable to read the profile component structure');
+            throw new CmdiCreatorException('Unable to read the profile component structure');
         }
 
         $orderedNames = [];
@@ -169,12 +160,12 @@ class CmdiCreator
 
         $root = dom_import_simplexml($rootNewComponents);
         if (!$root) {
-            throw new \CmdiCreatorException('Unable to complete the profile components');
+            throw new CmdiCreatorException('Unable to complete the profile components');
         }
 
         $existing = [];
         foreach ($root->childNodes as $child) {
-            if ($child instanceof \DOMElement) {
+            if ($child instanceof DOMElement) {
                 $existing[$child->localName] = TRUE;
             }
         }
@@ -187,7 +178,7 @@ class CmdiCreator
             $followingNames = array_slice($orderedNames, $position + 1);
             $anchor = NULL;
             foreach ($root->childNodes as $child) {
-                if ($child instanceof \DOMElement && in_array($child->localName, $followingNames, TRUE)) {
+                if ($child instanceof DOMElement && in_array($child->localName, $followingNames, TRUE)) {
                     $anchor = $child;
                     break;
                 }

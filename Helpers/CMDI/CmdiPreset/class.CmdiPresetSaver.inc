@@ -2,10 +2,6 @@
 
 use Drupal\Core\Form\FormStateInterface;
 
-// Loading class.CmdiCreator also registers the autoload_cmdicreator()
-// spl autoloader for the CmdiCreator component classes.
-\Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'Helpers/CMDI/CmdiCreator/class.CmdiCreator');
-
 /**
  * Saving CMDI fieldset block as a preset for reuse
  *

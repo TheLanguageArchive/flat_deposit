@@ -21,13 +21,13 @@ external_source_tree:
     - core/once
 
 buttons:
-  version: 1.0.10
+  version: 1.0.15
   css:
     component:
       css/buttons.css: {}
 
 dashboard:
-  version: 1.0.1
+  version: 1.0.9
   css:
     component:
       css/dashboard.css: {}
@@ -35,4 +35,23 @@ dashboard:
     js/dashboard.js: {}
   dependencies:
     - core/drupal
+    - core/drupalSettings
+    - core/once
+
+dashboard_live_status:
+  version: 1.0.1
+  js:
+    js/dashboard-live-status.js: {}
+  dependencies:
+    - core/drupal
+    - core/once
+
+bundle_status_refresh:
+  version: 1.0.0
+  js:
+    js/bundle-status-refresh.js: {}
+  dependencies:
+    - core/drupal
+    - core/drupal.ajax
+    - core/drupalSettings
     - core/once

@@ -3,6 +3,7 @@
 namespace Drupal\flat_deposit\Helper;
 
 use Drupal\file\Entity\File;
+use Drupal\flat_deposit\Entity\FlatBundle;
 
 /**
  * Pre-flight checks and ingest dispatch for the bundle actions form.
@@ -46,9 +47,13 @@ class BundleActionHelper
             if ($node->hasField('flat_cmdi_file') && !$node->get('flat_cmdi_file')->isEmpty()) {
                 $fid = $node->get('flat_cmdi_file')->target_id;
                 $file = File::load($fid);
-                $uri = $file->getFileUri();
-
-                $xml = simplexml_load_file($uri);
+                $uri = $file?->getFileUri();
+                // libxml URL-encodes spaces before opening stream-wrapper URIs,
+                // so metadata:// paths containing collection or bundle names
+                // with spaces are handed to the wrapper as non-existent %20
+                // paths. Resolve the Drupal URI to a local path first.
+                $path = $uri ? \Drupal::service('file_system')->realpath($uri) : FALSE;
+                $xml = $path && is_file($path) ? @simplexml_load_file($path) : FALSE;
 
                 $is_valid = !$xml ? false : true;
             } else {
@@ -353,72 +358,39 @@ class BundleActionHelper
     }
 
     /**
-     * Sends the (non-blocking) ingest request for a bundle to the module's
-     * own REST endpoint (see Plugin\rest\resource\IngestService).
+     * Queues a bundle validation or archive operation for background work.
      */
     public static function send_request($nid, $action, $debug = FALSE)
     {
-        $user = \Drupal::currentUser();
-
-        // background service http request settings
-        // @FIXME
-        // Could not extract the default value because it is either indeterminate, or
-        // not scalar. You'll need to provide a default value in
-        // config/install/flat_deposit.settings.yml and config/schema/flat_deposit.schema.yml.
-        $host = \Drupal::config('flat_deposit.settings')->get('flat_deposit_ingest_service')['host_name'];
-        $base = $GLOBALS['base_path'];
-
-        // create array containing data needed by the ingest service
-        $data_to_post = array();
-        $data_to_post['drupal_path'] = \Drupal::root();
-        $data_to_post['nid'] = $nid;
-        $data_to_post['loggedin_user'] = $user->id();
-        $data_to_post['test'] = $action;
-
-        $url = 'http://' . $host . $base . 'api/flat_deposit/ingest';
-
-        $options = [
-            'method' => 'POST',
-            'uri' => $url,
-            'headers' => [
-                'Content-Type' => 'application/json',
-            ],
-            'body' => json_encode($data_to_post),
-        ];
-
-        if ($debug) {
-
-            $ch = curl_init();
-            curl_setopt_array($ch, array(
-
-                CURLOPT_URL => $url,
-                CURLOPT_SSL_VERIFYPEER => false,
-                CURLOPT_SSL_VERIFYHOST => false,
-                CURLOPT_COOKIE => "XDEBUG_SESSION=PHPSTORM",
-                CURLOPT_POST => sizeof($data_to_post),
-                CURLOPT_POSTFIELDS => $data_to_post
-            ));
-
-            curl_exec($ch);
-            $httpcode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-
-            if ($httpcode != 200) {
-                \Drupal::messenger()->addMessage("Unable to send sequential http request using curl to Ingest service");
-            }
-            curl_close($ch);
-        } else {
-
-            $client = \Drupal::httpClient();
-
-            try {
-                $response = $client->request($options['method'], $options['uri'], $options);
-                if ($response->getStatusCode() !== 200) {
-                    \Drupal::messenger()->addMessage($response->getBody()->getContents());
-                }
-            } catch (\GuzzleHttp\Exception\RequestException $e) {
-                \Drupal::messenger()->addMessage($e);
-                \Drupal::messenger()->addMessage("Unable to send request to Ingest service");
-            }
+        $bundle = \Drupal::entityTypeManager()->getStorage('flat_bundle')->load($nid);
+        if (!$bundle) {
+            \Drupal::messenger()->addError(t('Unable to start bundle processing: the bundle no longer exists.'));
+            return FALSE;
         }
+
+        if (in_array($bundle->getStatus(), [FlatBundle::STATUS_VALIDATING, FlatBundle::STATUS_PROCESSING], TRUE)) {
+            \Drupal::messenger()->addWarning(t('This bundle is already being processed.'));
+            return FALSE;
+        }
+
+        $validate_only = (string) $action === 'Validate bundle';
+        $queue = \Drupal::service('queue')->get('flat_deposit_bundle_ingest');
+        $item_id = $queue->createItem([
+            'bundle_id' => (int) $nid,
+            'requester_uid' => (int) \Drupal::currentUser()->id(),
+            'validate_only' => $validate_only,
+        ]);
+
+        if ($item_id === FALSE) {
+            \Drupal::messenger()->addError(t('Unable to queue bundle processing.'));
+            return FALSE;
+        }
+
+        // Reflect the queued operation immediately in the bundle overview and
+        // prevent duplicate submissions while the worker is pending.
+        $bundle->setStatus($validate_only ? FlatBundle::STATUS_VALIDATING : FlatBundle::STATUS_PROCESSING);
+        $bundle->save();
+
+        return TRUE;
     }
 }

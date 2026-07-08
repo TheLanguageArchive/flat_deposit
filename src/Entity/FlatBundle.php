@@ -63,6 +63,7 @@ class FlatBundle extends ContentEntityBase implements FlatBundleInterface {
 
   const STATUS_OPEN = 'open';
   const STATUS_FAILED = 'failed';
+  const STATUS_ARCHIVE_FAILED = 'archive_failed';
   const STATUS_VALIDATING = 'validating';
   const STATUS_VALID = 'valid';
   const STATUS_PROCESSING = 'processing';
@@ -186,6 +187,7 @@ class FlatBundle extends ContentEntityBase implements FlatBundleInterface {
       ->setSetting('allowed_values', [
         self::STATUS_OPEN => 'open',
         self::STATUS_FAILED => 'failed',
+        self::STATUS_ARCHIVE_FAILED => 'archiving failed',
         self::STATUS_VALIDATING => 'validating',
         self::STATUS_VALID => 'valid',
         self::STATUS_PROCESSING => 'processing',

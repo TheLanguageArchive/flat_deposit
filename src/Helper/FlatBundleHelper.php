@@ -157,15 +157,16 @@ class FlatBundleHelper
                 $new_location = $base . '/' . $node->id();
             } else {
 
-                $source = $node->get('flat_source')->value;
-                // flat_bundle nodes will be put back to original_path location
-                if (($source == 'local') || ($source == 'cloud')) {
-
-                    $original_location = $node->get('flat_original_path')->value;
+                // Put staged resources back where they came from, regardless
+                // of whether that source is local, cloud, or external. The
+                // previous special case for "external" incorrectly moved data
+                // into external://{bundle_id} and orphaned the configured
+                // original directory.
+                $original_location = $node->get('flat_original_path')->value;
+                if ($original_location) {
                     $new_location = $original_location;
-                } else {
-
-                    // if unfrozen flat_bundle with local MPI_workspace resources is frozen move to freeze location
+                }
+                else {
                     $base = 'external://';
                     $new_location = $base . '/' . $node->id();
                 }

@@ -1,23 +1,11 @@
 <?php
-spl_autoload_register('autoload_cmdicomposite');
 
-function autoload_cmdicomposite($class)
-{
-    $classes = [
-        'CmdiLeaf',
-        'CmdiComponent',
-        'CmdiCreator',
-        'CmdiCreatorException',
-    ];
-    if (!in_array(ltrim($class, '\\'), $classes, TRUE)) {
-        return;
-    }
+declare(strict_types=1);
 
-    \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'Helpers/CMDI/CmdiCreator/class.CmdiLeaf');
-    \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'Helpers/CMDI/CmdiCreator/class.CmdiComponent');
-    \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'Helpers/CMDI/CmdiCreator/class.CmdiCreator');
+namespace Drupal\flat_deposit\Cmdi\Creator;
 
-}
+use RecursiveArrayIterator;
+use RecursiveIteratorIterator;
 
 /**
  * Created by PhpStorm.
@@ -110,8 +98,7 @@ class CmdiComposite extends CmdiComponent {
 		        if ($childValues && !$skip) {
                     foreach ($component->item as $nestedTemplateNode) {
 
-                        $className = "Cmdi" . (string)$nestedTemplateNode['type'];
-                        $nestedCmdiComponent = new $className();
+                        $nestedCmdiComponent = CmdiComponent::create((string) $nestedTemplateNode['type']);
                         $name = (string)$component['name'];
                         $nestedCmdiComponent->setCmdiComponent($rootNewComponents->{$name}[$index], $nestedTemplateNode, $componentData[$index]);
 
@@ -121,8 +108,7 @@ class CmdiComposite extends CmdiComponent {
 		        elseif ($childValues) {
                     foreach ($component->item as $nestedTemplateNode) {
 
-                        $className = "Cmdi" . (string)$nestedTemplateNode['type'];
-                        $nestedCmdiComponent = new $className();
+                        $nestedCmdiComponent = CmdiComponent::create((string) $nestedTemplateNode['type']);
                         $name = (string)$component['name'];
                         $nestedCmdiComponent->setCmdiComponent($rootNewComponents, $nestedTemplateNode, $componentData[$index]);
 

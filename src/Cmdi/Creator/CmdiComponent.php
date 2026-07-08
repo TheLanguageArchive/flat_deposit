@@ -1,23 +1,8 @@
 <?php
 
-spl_autoload_register('autoload_cmdicomponent');
+declare(strict_types=1);
 
-function autoload_cmdicomponent($class)
-{
-    $classes = [
-        'CmdiComposite',
-        'CmdiLeaf',
-        'CmdiComponent',
-    ];
-    if (!in_array(ltrim($class, '\\'), $classes, TRUE)) {
-        return;
-    }
-
-    \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'Helpers/CMDI/CmdiCreator/class.CmdiComposite');
-    \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'Helpers/CMDI/CmdiCreator/class.CmdiLeaf');
-    \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'Helpers/CMDI/CmdiCreator/class.CmdiComponent');
-
-}
+namespace Drupal\flat_deposit\Cmdi\Creator;
 
 
 /**
@@ -36,6 +21,21 @@ abstract class CmdiComponent
      * CmdiComponent constructor.
      */
     public function __construct(){}
+
+    /**
+     * Creates the component writer declared by a CMDI form template.
+     *
+     * @throws \Drupal\flat_deposit\Cmdi\Creator\CmdiCreatorException
+     *   When the template declares an unsupported component type.
+     */
+    public static function create(string $type): self
+    {
+        return match ($type) {
+            'Composite' => new CmdiComposite(),
+            'Leaf' => new CmdiLeaf(),
+            default => throw new CmdiCreatorException("Unsupported CMDI component type: $type"),
+        };
+    }
 
     abstract public function setCmdiComponent(&$rootNewComponents, $component, $data);
 

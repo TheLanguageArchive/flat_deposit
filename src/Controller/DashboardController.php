@@ -5,9 +5,11 @@ namespace Drupal\flat_deposit\Controller;
 use Drupal\Core\Controller\ControllerBase;
 use Drupal\Core\Datetime\DateFormatterInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
+use Drupal\Core\Url;
+use Drupal\flat_deposit\Form\BundlesBatchActionsForm;
 use Drupal\flat_deposit\Form\ReportsActionsForm;
-use Drupal\views\Views;
 use Symfony\Component\DependencyInjection\ContainerInterface;
+use Symfony\Component\HttpFoundation\JsonResponse;
 
 /**
  * Provides the report tab of the current user's deposit dashboard.
@@ -30,18 +32,62 @@ class DashboardController extends ControllerBase {
   }
 
   /**
+   * Renders a reloadable dashboard inside the full collection-browser shell.
+   */
+  public function dashboardPage(): array {
+    if (\Drupal::moduleHandler()->moduleExists('flat_browser')) {
+      $root_id = \Drupal::config('flat_browser.settings')->get('root_node') ?: 1;
+      $root = $this->dashboardEntityTypeManager->getStorage('node')->load($root_id);
+      \Drupal::request()->query->set('cb_view', 'dashboard');
+
+      $browser = \Drupal::service('class_resolver')->getInstanceFromDefinition(
+        'Drupal\\flat_browser\\Controller\\BrowserController'
+      );
+      return $browser->page($root);
+    }
+
+    return $this->dashboard();
+  }
+
+  /**
    * Builds the dashboard for both full-page and FLAT Browser pane rendering.
    */
   public function dashboard(): array {
-    $view = Views::getView('flat_dashboard');
-    $bundles = $view
-      ? $view->buildRenderable('default')
-      : ['#markup' => $this->t('The bundle overview is unavailable.')];
+    $bundles = $this->formBuilder()->getForm(BundlesBatchActionsForm::class);
+
+    $pending = (bool) $this->dashboardEntityTypeManager->getStorage('flat_bundle')->getQuery()
+      ->condition('uid', $this->currentUser()->id())
+      ->condition('flat_bundle_status', ['validating', 'processing'], 'IN')
+      ->accessCheck(TRUE)
+      ->count()
+      ->execute();
+
+    $attributes = [
+      'class' => ['flat-deposit-dashboard'],
+      'data-flat-deposit-status-url' => Url::fromRoute('flat_deposit.dashboard_statuses')->toString(),
+    ];
+    if ($pending) {
+      $attributes['data-flat-deposit-dashboard-refresh'] = 'true';
+    }
+
+    $archive_message = [];
+    if ((bool) \Drupal::request()->query->get('flat_deposit_archived')) {
+      $this->messenger()->addStatus($this->t('The bundle has been archived.'));
+      $archive_message = ['#type' => 'status_messages'];
+    }
 
     return [
       '#type' => 'container',
-      '#attributes' => ['class' => ['flat-deposit-dashboard']],
-      '#attached' => ['library' => ['flat_deposit/dashboard']],
+      '#attributes' => ['id' => 'flat-deposit-dashboard'] + $attributes,
+      '#attached' => ['library' => [
+        'flat_deposit/dashboard',
+        'flat_deposit/dashboard_live_status',
+      ]],
+      '#cache' => [
+        'contexts' => ['user', 'url.query_args:flat_deposit_archived'],
+        'tags' => ['flat_bundle_list'],
+      ],
+      'messages' => $archive_message ?: ['#type' => 'status_messages'],
       'tabs' => [
         '#type' => 'container',
         '#attributes' => [
@@ -84,7 +130,7 @@ class DashboardController extends ControllerBase {
           'role' => 'tabpanel',
           'data-dashboard-panel' => 'bundles',
         ],
-        'view' => $bundles,
+        'form' => $bundles,
       ],
       'reports' => [
         '#type' => 'container',
@@ -100,6 +146,27 @@ class DashboardController extends ControllerBase {
   }
 
   /**
+   * Returns uncached live status values for the current user's bundles.
+   */
+  public function statuses(): JsonResponse {
+    $storage = $this->dashboardEntityTypeManager->getStorage('flat_bundle');
+    $ids = $storage->getQuery()
+      ->condition('uid', $this->currentUser()->id())
+      ->accessCheck(TRUE)
+      ->execute();
+
+    $statuses = [];
+    foreach ($storage->loadMultiple($ids) as $bundle) {
+      $statuses[(string) $bundle->id()] = $bundle->getStatus();
+    }
+
+    return new JsonResponse(['statuses' => $statuses], 200, [
+      'Cache-Control' => 'no-store, no-cache, must-revalidate, max-age=0',
+      'Pragma' => 'no-cache',
+    ]);
+  }
+
+  /**
    * Builds the report overview for the current user.
    */
   protected function buildReports(): array {
@@ -112,12 +179,26 @@ class DashboardController extends ControllerBase {
       ->execute();
 
     $rows = [];
+    $root_id = \Drupal::config('flat_browser.settings')->get('root_node') ?: 1;
     foreach ($storage->loadMultiple($ids) as $report) {
       $links = [];
+      $view_url = \Drupal::moduleHandler()->moduleExists('flat_browser')
+        ? Url::fromRoute('flat_browser.report', [
+          'node' => $root_id,
+          'flat_report' => $report->id(),
+        ])
+        : $report->toUrl('canonical');
+      $pane_attributes = \Drupal::moduleHandler()->moduleExists('flat_browser')
+        ? [
+          'class' => ['flat-deposit-report-pane-link'],
+          'data-flat-deposit-report-id' => (string) $report->id(),
+        ]
+        : [];
       if ($report->access('view')) {
         $links['view'] = [
           'title' => $this->t('View'),
-          'url' => $report->toUrl('canonical'),
+          'url' => $view_url,
+          'attributes' => $pane_attributes,
         ];
       }
       if ($report->access('delete')) {
@@ -129,7 +210,14 @@ class DashboardController extends ControllerBase {
 
       $rows[] = [
         'data' => [
-          'title' => $report->toLink()->toRenderable(),
+          'title' => [
+            'data' => [
+              '#type' => 'link',
+              '#title' => $report->label(),
+              '#url' => $view_url,
+              '#attributes' => $pane_attributes,
+            ],
+          ],
           'created' => $this->dateFormatter->format((int) $report->get('created')->value, 'short'),
           'operations' => [
             'data' => [

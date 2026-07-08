@@ -296,7 +296,7 @@ function flat_deposit_bundle_status_icon(string $status): string
 
         if ($status === 'valid') {
             $drawing .= '<circle class="bundle-box__badge" cx="50" cy="48" r="10"/><path class="bundle-box__badge-mark" d="M45.5 48l3 3 6-7"/>';
-        } elseif ($status === 'failed') {
+        } elseif (in_array($status, ['failed', 'archive_failed'], TRUE)) {
             $drawing .= '<circle class="bundle-box__badge" cx="50" cy="48" r="10"/><path class="bundle-box__badge-mark" d="M46 44l8 8M54 44l-8 8"/>';
         } elseif (in_array($status, ['validating', 'processing'], TRUE)) {
             $drawing .= '<path class="bundle-box__badge-mark" d="M47 43a8 8 0 0 1 10 3l1-5M58 41l-5 1M57 53a8 8 0 0 1-10 3l-1 5M46 61l5-1"/>';
@@ -317,6 +317,18 @@ function flat_deposit_mark_next_step(array &$element): void
     }
     $classes[] = 'flat-deposit-button--next';
     $element['#attributes']['class'] = array_values(array_unique($classes));
+
+    // Keep the workflow cue stable across Bootstrap/theme button overrides.
+    // These declarations intentionally carry !important because the legacy
+    // theme palette does too.
+    $style = trim((string) ($element['#attributes']['style'] ?? ''));
+    if ($style !== '' && !str_ends_with($style, ';')) {
+        $style .= ';';
+    }
+    $element['#attributes']['style'] = $style
+        . 'border-color:#2e7d32 !important;'
+        . 'background:#e8f5e9 !important;'
+        . 'color:#1b5e20 !important;';
 }
 
 
@@ -362,6 +374,17 @@ function flat_deposit_form_bundle_actions_block_form_alter(&$form, FormStateInte
                 $flat_bundle_status = 'failed';
             }
 
+            // Provides the AJAX command that returns queued operations to the
+            // dashboard. Its polling behavior only activates when the data
+            // attribute below is present.
+            $form['#attached']['library'][] = 'flat_deposit/bundle_status_refresh';
+            if (in_array($flat_bundle_status, ['validating', 'processing'], TRUE)) {
+                $form['#attributes']['data-flat-deposit-bundle-refresh'] = 'true';
+                $form['#attributes']['data-flat-deposit-bundle-refresh-url'] = $node->toUrl('canonical')->toString();
+                $form['#attributes']['data-flat-deposit-bundle-parent-id'] = (string) $node->get('flat_parent')->target_id;
+                $form['#attributes']['data-flat-deposit-dashboard-url'] = \Drupal\Core\Url::fromRoute('flat_deposit.dashboard')->toString();
+            }
+
             $status_label = t('Unknown');
 
             switch ($flat_bundle_status) {
@@ -390,6 +413,15 @@ function flat_deposit_form_bundle_actions_block_form_alter(&$form, FormStateInte
                         $form['actions']['reopen_bundle']['#disabled'] = FALSE;
                         $form['actions']['edit_metadata']['#disabled'] = FALSE;
                         $status_label = t('Validation failed');
+                        break;
+                    }
+
+                case 'archive_failed': {
+                        $form['actions']['archive_bundle']['#disabled'] = FALSE;
+                        $form['actions']['reopen_bundle']['#disabled'] = FALSE;
+                        $form['actions']['edit_metadata']['#disabled'] = TRUE;
+                        flat_deposit_mark_next_step($form['actions']['archive_bundle']);
+                        $status_label = t('Archiving failed');
                         break;
                     }
 

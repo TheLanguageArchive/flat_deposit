@@ -6,6 +6,7 @@ use Drupal\Core\Entity\ContentEntityBase;
 use Drupal\Core\Entity\ContentEntityInterface;
 use Drupal\Core\Entity\EntityTypeInterface;
 use Drupal\Core\Field\BaseFieldDefinition;
+use Drupal\Core\Url;
 use Drupal\user\EntityOwnerInterface;
 use Drupal\user\EntityOwnerTrait;
 
@@ -50,6 +51,35 @@ use Drupal\user\EntityOwnerTrait;
 class FlatReport extends ContentEntityBase implements ContentEntityInterface, EntityOwnerInterface {
 
   use EntityOwnerTrait;
+
+  /**
+   * Builds a concise title for a validation or archiving outcome report.
+   */
+  public static function workflowTitle(string $bundle, string $action, bool $succeeded): string {
+    return sprintf(
+      '%s %s: %s',
+      $action,
+      $succeeded ? 'succeeded' : 'failed',
+      $bundle,
+    );
+  }
+
+  /**
+   * Opens report canonical links in the FLAT Browser pane when available.
+   */
+  public function toUrl($rel = 'canonical', array $options = []) {
+    if ($rel === 'canonical'
+      && !$this->isNew()
+      && \Drupal::moduleHandler()->moduleExists('flat_browser')) {
+      $root_id = \Drupal::config('flat_browser.settings')->get('root_node') ?: 1;
+      return Url::fromRoute('flat_browser.report', [
+        'node' => $root_id,
+        'flat_report' => $this->id(),
+      ], $options);
+    }
+
+    return parent::toUrl($rel, $options);
+  }
 
   /**
    * Creates (and saves) a report for a bundle ingest outcome.

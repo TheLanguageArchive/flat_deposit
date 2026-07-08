@@ -107,3 +107,47 @@ function flat_deposit_update_10001()
         }
     }
 }
+
+/**
+ * Makes existing validation and archiving report titles outcome-specific.
+ */
+function flat_deposit_update_10002(&$sandbox)
+{
+    $storage = \Drupal::entityTypeManager()->getStorage('flat_report');
+    if (!isset($sandbox['ids'])) {
+        $sandbox['ids'] = array_values($storage->getQuery()
+            ->condition('title', 'Result of processing bundle ', 'STARTS_WITH')
+            ->accessCheck(FALSE)
+            ->execute());
+        $sandbox['total'] = count($sandbox['ids']);
+        $sandbox['processed'] = 0;
+    }
+
+    $ids = array_splice($sandbox['ids'], 0, 50);
+    foreach ($storage->loadMultiple($ids) as $report) {
+        $body = trim(preg_replace(
+            '/\s+/',
+            ' ',
+            strip_tags((string) $report->get('body')->value),
+        ));
+        $title_prefix = 'Result of processing bundle ';
+        $bundle = substr((string) $report->label(), strlen($title_prefix));
+        if ($bundle !== ''
+            && preg_match('/^(Validation|Archiving)\b.*\b(succeeded|failed)\./i', $body, $matches)) {
+            $report->set('title', sprintf(
+                '%s %s: %s',
+                ucfirst(strtolower($matches[1])),
+                strtolower($matches[2]),
+                $bundle,
+            ));
+            $report->save();
+        }
+        $sandbox['processed']++;
+    }
+
+    $sandbox['#finished'] = $sandbox['total']
+        ? $sandbox['processed'] / $sandbox['total']
+        : 1;
+
+    return t('Updated @count report titles.', ['@count' => $sandbox['processed']]);
+}

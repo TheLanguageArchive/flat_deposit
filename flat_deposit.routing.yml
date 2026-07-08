@@ -123,7 +123,16 @@ flat_deposit.delete_all_notifications:
 flat_deposit.dashboard:
   path: '/dashboard'
   defaults:
-    _controller: '\Drupal\flat_deposit\Controller\DashboardController::dashboard'
+    _controller: '\Drupal\flat_deposit\Controller\DashboardController::dashboardPage'
     _title: 'Dashboard'
   requirements:
     _permission: 'use deposit module'
+
+flat_deposit.dashboard_statuses:
+  path: '/flat-deposit/dashboard/statuses'
+  defaults:
+    _controller: '\Drupal\flat_deposit\Controller\DashboardController::statuses'
+  requirements:
+    _permission: 'use deposit module'
+  options:
+    no_cache: 'TRUE'

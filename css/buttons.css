@@ -176,7 +176,8 @@
   --bundle-status-color: #166534;
 }
 
-.flat-deposit-bundle-status--failed {
+.flat-deposit-bundle-status--failed,
+.flat-deposit-bundle-status--archive_failed {
   --bundle-status-color: #b91c1c;
 }
 
@@ -302,17 +303,17 @@ body form#bundle-actions-block-form .flat-deposit-button-wrap > button.flat-depo
   color: var(--fb-gray-900, #111827) !important;
 }
 
-body form#bundle-actions-block-form button#edit-enter-metadata.flat-deposit-button--primary,
-body form#bundle-actions-block-form button#edit-validate-bundle.flat-deposit-button--primary,
-body form#bundle-actions-block-form button#edit-archive-bundle.flat-deposit-button--primary {
+body form#bundle-actions-block-form button#edit-enter-metadata.flat-deposit-button--primary:not(.flat-deposit-button--next),
+body form#bundle-actions-block-form button#edit-validate-bundle.flat-deposit-button--primary:not(.flat-deposit-button--next),
+body form#bundle-actions-block-form button#edit-archive-bundle.flat-deposit-button--primary:not(.flat-deposit-button--next) {
   border-color: var(--fb-accent, #084c7c) !important;
   background: var(--fb-accent-subtle, #e6ecf4) !important;
   color: var(--fb-accent, #084c7c) !important;
 }
 
-body form#bundle-actions-block-form button#edit-enter-metadata.flat-deposit-button--primary:hover,
-body form#bundle-actions-block-form button#edit-validate-bundle.flat-deposit-button--primary:hover,
-body form#bundle-actions-block-form button#edit-archive-bundle.flat-deposit-button--primary:hover {
+body form#bundle-actions-block-form button#edit-enter-metadata.flat-deposit-button--primary:not(.flat-deposit-button--next):hover,
+body form#bundle-actions-block-form button#edit-validate-bundle.flat-deposit-button--primary:not(.flat-deposit-button--next):hover,
+body form#bundle-actions-block-form button#edit-archive-bundle.flat-deposit-button--primary:not(.flat-deposit-button--next):hover {
   border-color: var(--fb-accent-hover, #07426e) !important;
   background: #d8e4ef !important;
   color: var(--fb-accent-hover, #07426e) !important;
@@ -364,38 +365,30 @@ body form#bundle-actions-block-form button#edit-delete-bundle.flat-deposit-butto
 }
 
 /* The one action that advances the current bundle workflow. */
-body form#bundle-actions-block-form button#edit-enter-metadata.flat-deposit-button--next,
-body form#bundle-actions-block-form button#edit-validate-bundle.flat-deposit-button--next,
-body form#bundle-actions-block-form button#edit-archive-bundle.flat-deposit-button--next {
+body .flat-deposit-button-wrap > button.flat-deposit-button--next {
   border-color: #2e7d32 !important;
   background: #e8f5e9 !important;
   color: #1b5e20 !important;
 }
 
-body form#bundle-actions-block-form .flat-deposit-button-wrap:has(> button.flat-deposit-button--next) > .flat-deposit-button__icon {
+body .flat-deposit-button-wrap:has(> button.flat-deposit-button--next) > .flat-deposit-button__icon {
   color: #1b5e20 !important;
 }
 
-body form#bundle-actions-block-form button#edit-enter-metadata.flat-deposit-button--next:hover,
-body form#bundle-actions-block-form button#edit-enter-metadata.flat-deposit-button--next:focus-visible,
-body form#bundle-actions-block-form button#edit-validate-bundle.flat-deposit-button--next:hover,
-body form#bundle-actions-block-form button#edit-validate-bundle.flat-deposit-button--next:focus-visible,
-body form#bundle-actions-block-form button#edit-archive-bundle.flat-deposit-button--next:hover,
-body form#bundle-actions-block-form button#edit-archive-bundle.flat-deposit-button--next:focus-visible {
+body .flat-deposit-button-wrap > button.flat-deposit-button--next:hover,
+body .flat-deposit-button-wrap > button.flat-deposit-button--next:focus-visible {
   border-color: #1b5e20 !important;
   background: #d0ead3 !important;
   color: #14532d !important;
 }
 
-body.dark-mode form#bundle-actions-block-form button#edit-enter-metadata.flat-deposit-button--next,
-body.dark-mode form#bundle-actions-block-form button#edit-validate-bundle.flat-deposit-button--next,
-body.dark-mode form#bundle-actions-block-form button#edit-archive-bundle.flat-deposit-button--next {
+body.dark-mode .flat-deposit-button-wrap > button.flat-deposit-button--next {
   border-color: #4ade80 !important;
   background: #163322 !important;
   color: #bbf7d0 !important;
 }
 
-body.dark-mode form#bundle-actions-block-form .flat-deposit-button-wrap:has(> button.flat-deposit-button--next) > .flat-deposit-button__icon {
+body.dark-mode .flat-deposit-button-wrap:has(> button.flat-deposit-button--next) > .flat-deposit-button__icon {
   color: #bbf7d0 !important;
 }
 

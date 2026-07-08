@@ -7,9 +7,12 @@
 
 namespace Drupal\flat_deposit\Form;
 
+use Drupal\Core\Ajax\AjaxResponse;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Render\Markup;
+use Drupal\Core\Url;
+use Drupal\flat_deposit\Ajax\OpenDashboardCommand;
 use Drupal\flat_deposit\Helper\BundleActionHelper;
 
 /**
@@ -98,6 +101,16 @@ class BundleActionsBlockForm extends FormBase
                     '#disabled' => TRUE,
                 );
 
+                if ($embedded) {
+                    foreach (['validate_bundle', 'archive_bundle'] as $processing_action) {
+                        $form['actions'][$processing_action]['#ajax'] = [
+                            'callback' => [$this, 'processingAjax'],
+                            'wrapper' => 'flat-browser-bundle-pane',
+                            'progress' => ['type' => 'throbber'],
+                        ];
+                    }
+                }
+
                 $form['actions']['edit_bundle'] = array(
                     '#type' => 'submit',
                     '#value' => t('Edit bundle properties'),
@@ -109,6 +122,30 @@ class BundleActionsBlockForm extends FormBase
                     '#value' => t('Delete bundle'),
                     '#suffix' => '<br/>',
                 );
+
+                if ($embedded) {
+                    $form['actions']['edit_bundle']['#ajax'] = [
+                        'callback' => [$this, 'openBundleEditFormAjax'],
+                        'wrapper' => 'flat-browser-bundle-pane',
+                        'effect' => 'fade',
+                    ];
+                    $form['actions']['edit_bundle']['#executes_submit_callback'] = FALSE;
+                    $form['actions']['edit_bundle']['#limit_validation_errors'] = [];
+
+                    $form['actions']['delete_bundle']['#ajax'] = [
+                        'callback' => [$this, 'openBundleDeleteFormAjax'],
+                        'wrapper' => 'flat-browser-bundle-pane',
+                        'effect' => 'fade',
+                    ];
+                    $form['actions']['delete_bundle']['#executes_submit_callback'] = FALSE;
+                    $form['actions']['delete_bundle']['#limit_validation_errors'] = [];
+
+                    $form['actions']['reopen_bundle']['#ajax'] = [
+                        'callback' => [$this, 'refreshBundlePaneAjax'],
+                        'wrapper' => 'flat-browser-bundle-pane',
+                        'effect' => 'fade',
+                    ];
+                }
 
                 $form['actions']['note'] = array(
                     '#prefix' => '<div id="form-actions-note">',
@@ -159,6 +196,81 @@ class BundleActionsBlockForm extends FormBase
             '#attributes' => ['id' => 'flat-browser-bundle-pane'],
             'metadata_form' => $metadata_form,
         ];
+    }
+
+    /**
+     * Replaces the embedded bundle pane with the bundle properties form.
+     */
+    public function openBundleEditFormAjax(array &$form, FormStateInterface $form_state)
+    {
+        return $this->openBundleEntityForm($form, 'edit');
+    }
+
+    /**
+     * Replaces the embedded bundle pane with the bundle delete form.
+     */
+    public function openBundleDeleteFormAjax(array &$form, FormStateInterface $form_state)
+    {
+        return $this->openBundleEntityForm($form, 'delete');
+    }
+
+    /**
+     * Builds an entity operation form inside the existing browser pane.
+     */
+    protected function openBundleEntityForm(array $form, string $operation): array
+    {
+        $bundle = $form['#flat_bundle'] ?? NULL;
+        if (!$bundle instanceof \Drupal\flat_deposit\Entity\FlatBundleInterface) {
+            return $form;
+        }
+
+        $entity_form = \Drupal::service('entity.form_builder')->getForm($bundle, $operation);
+        $entity_form['#action'] = $bundle->toUrl($operation . '-form', [
+            'query' => ['embedded' => 1],
+        ])->toString();
+
+        return [
+            '#type' => 'container',
+            '#attributes' => [
+                'id' => 'flat-browser-bundle-pane',
+                'class' => ['flat-browser-bundle-pane'],
+            ],
+            'entity_form' => $entity_form,
+        ];
+    }
+
+    /**
+     * Refreshes the bundle controls after a pane-local action.
+     */
+    public function refreshBundlePaneAjax(array &$form, FormStateInterface $form_state)
+    {
+        $bundle = $form['#flat_bundle'] ?? NULL;
+        return $bundle instanceof \Drupal\flat_deposit\Entity\FlatBundleInterface
+            ? BundleMetadataAjaxHelper::buildBundlePane($bundle, $form)
+            : $form;
+    }
+
+    /**
+     * Opens My bundles after validation or archiving has been queued.
+     */
+    public function processingAjax(array &$form, FormStateInterface $form_state)
+    {
+        $bundle = $form['#flat_bundle'] ?? NULL;
+        if (!$bundle instanceof \Drupal\flat_deposit\Entity\FlatBundleInterface) {
+            return $form;
+        }
+
+        if ($form_state->hasAnyErrors() || !$form_state->get('flat_deposit_processing_queued')) {
+            return BundleMetadataAjaxHelper::buildBundlePane($bundle, $form);
+        }
+
+        $form_state->disableRedirect();
+        $response = new AjaxResponse();
+        $response->addCommand(new OpenDashboardCommand(
+            (int) $bundle->get('flat_parent')->target_id,
+            Url::fromRoute('flat_deposit.dashboard')->toString(),
+        ));
+        return $response;
     }
 
     /**
@@ -323,16 +435,15 @@ class BundleActionsBlockForm extends FormBase
             case 'Validate bundle':
             case 'Archive bundle':
 
-                //$debug = isset($form_state['values']['serial']) ? $form_state['values']['serial'] : false;
-                $debug = false;
+                if (!BundleActionHelper::send_request($nid, $action)) {
+                    $form_state->setRebuild();
+                    break;
+                }
 
-                BundleActionHelper::send_request($nid, $action, $debug);
-
-                $processed = ($node->flat_bundle_status->value == 'valid') ? 'archived' : 'validated';
-
-                $user = \Drupal::currentUser();
-                $form_state->setRedirect('view.flat_dashboard.page_1');
-                \Drupal::messenger()->addMessage("Bundle is being $processed");
+                $form_state->set('flat_deposit_processing_queued', TRUE);
+                $operation = (string) $action === 'Validate bundle' ? 'validation' : 'archiving';
+                $form_state->setRedirect('flat_deposit.dashboard');
+                \Drupal::messenger()->addMessage("Bundle $operation has been queued.");
                 break;
 
 

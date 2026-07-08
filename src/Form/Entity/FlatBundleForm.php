@@ -29,8 +29,20 @@ class FlatBundleForm extends ContentEntityForm {
   public function form(array $form, FormStateInterface $form_state) {
     $form = parent::form($form, $form_state);
 
+    $request = \Drupal::request();
+    $embedded = (bool) $request->query->get('embedded')
+      || (bool) $request->query->get('ajax_flat_browser')
+      || $request->query->get('_wrapper_format') === 'drupal_ajax';
+
     $form['#prefix'] = '<div class="flat_bundle_form_wrapper">';
     $form['#suffix'] = '</div>';
+
+    if ($embedded && !$this->entity->isNew()) {
+      $form['#attributes']['class'][] = 'flat-deposit-pane-form';
+      $form['#action'] = $this->entity->toUrl('edit-form', [
+        'query' => ['embedded' => 1],
+      ])->toString();
+    }
 
     $form['flat_policies']['#description'] = $this->t('Select which access policy should be applied to the files within this bundle. "Public" materials can be accessed by anyone without having to log in. "Authenticated Users" means any user with a valid account for the archive. "Academic Users" are users that log in with an academic account or whose academic status has been verified. "Private" means that the materials are only accessible to the depositor. Access policies can be refined later.');
 
@@ -129,6 +141,27 @@ class FlatBundleForm extends ContentEntityForm {
     $form['#attached']['library'][] = 'flat_deposit/external_source_tree';
 
     return $form;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  protected function actions(array $form, FormStateInterface $form_state): array {
+    $actions = parent::actions($form, $form_state);
+    $request = \Drupal::request();
+    $embedded = (bool) $request->query->get('embedded')
+      || (bool) $request->query->get('ajax_flat_browser')
+      || $request->query->get('_wrapper_format') === 'drupal_ajax';
+
+    if ($embedded && !$this->entity->isNew() && isset($actions['submit'])) {
+      $actions['submit']['#ajax'] = [
+        'callback' => [$this, 'saveAjax'],
+        'wrapper' => 'flat-browser-bundle-pane',
+        'progress' => ['type' => 'throbber'],
+      ];
+    }
+
+    return $actions;
   }
 
   /**
@@ -339,9 +372,17 @@ class FlatBundleForm extends ContentEntityForm {
 
     $this->messenger()->addStatus($this->t('Bundle %title has been saved.', ['%title' => $entity->label()]));
     $request = \Drupal::request();
+    $is_drupal_ajax = $request->query->get('_wrapper_format') === 'drupal_ajax';
     $is_flat_browser_ajax = $request->query->get('ajax_flat_browser')
       || $request->headers->get('X-Requested-With') === 'XMLHttpRequest';
-    if ($is_flat_browser_ajax) {
+    if ($is_drupal_ajax) {
+      // A pane-embedded entity form uses Drupal's own AJAX pipeline. Its
+      // callback below supplies the replacement markup, so suppress the
+      // normal entity-form redirect and do not replace the AjaxResponse with
+      // flat_browser's fetch-oriented JSON format.
+      $form_state->disableRedirect();
+    }
+    elseif ($is_flat_browser_ajax) {
       // Entity forms normally issue a 303 redirect after saving. Return the
       // bundle controls as flat_browser JSON instead, keeping the result in
       // the pane that contained the add form.
@@ -374,6 +415,24 @@ class FlatBundleForm extends ContentEntityForm {
     }
 
     return $result;
+  }
+
+  /**
+   * Keeps an edited bundle in the current flat_browser pane.
+   */
+  public function saveAjax(array &$form, FormStateInterface $form_state): array {
+    if ($form_state->hasAnyErrors()) {
+      return [
+        '#type' => 'container',
+        '#attributes' => [
+          'id' => 'flat-browser-bundle-pane',
+          'class' => ['flat-browser-bundle-pane'],
+        ],
+        'entity_form' => $form,
+      ];
+    }
+
+    return BundleMetadataAjaxHelper::buildBundlePane($this->entity);
   }
 
 }

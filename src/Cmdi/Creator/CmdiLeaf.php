@@ -1,24 +1,8 @@
 <?php
 
-spl_autoload_register('autoload_cmdileaf');
+declare(strict_types=1);
 
-function autoload_cmdileaf($class)
-{
-    $classes = [
-        'CmdiComposite',
-        'CmdiComponent',
-        'CmdiCreator',
-        'CmdiCreatorException',
-    ];
-    if (!in_array(ltrim($class, '\\'), $classes, TRUE)) {
-        return;
-    }
-
-    \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'Helpers/CMDI/CmdiCreator/class.CmdiComposite');
-    \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'Helpers/CMDI/CmdiCreator/class.CmdiComponent');
-    \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'Helpers/CMDI/CmdiCreator/class.CmdiCreator');
-
-}
+namespace Drupal\flat_deposit\Cmdi\Creator;
 
 /**
  * User: danrhe

@@ -11,13 +11,31 @@ use Drupal\Core\Ajax\AjaxResponse;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Ajax\RedirectCommand;
+use Drupal\flat_deposit\Cmdi\Creator\CmdiCreator;
+use Drupal\flat_deposit\Cmdi\Creator\CmdiCreatorException;
 use Drupal\flat_deposit\Helper\FlatTuque;
 use Drupal\flat_deposit\Helper\FlatUtils;
 
+use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\HttpFoundation\Request;
 
 class CollectionUpdateForm extends FormBase
 {
+    /**
+     * Constructs the collection metadata update form.
+     */
+    public function __construct(protected CmdiCreator $cmdiCreator)
+    {
+    }
+
+    /**
+     * {@inheritdoc}
+     */
+    public static function create(ContainerInterface $container): static
+    {
+        return new static($container->get('flat_deposit.cmdi_creator'));
+    }
+
     /**
      * {@inheritdoc}
      */
@@ -282,18 +300,15 @@ class CollectionUpdateForm extends FormBase
         $cmdiFile = $export_dir . '/' . $profile . '_' . uniqid() . '.cmdi';
         $form_state->setValue('cmdiFile', $cmdiFile);
 
-        \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'Helpers/CMDI/CmdiCreator/class.CmdiCreator');
         \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'Helpers/CMDI/CmdiPreset/class.CmdiValueExtractor');
 
         $templateName = $profile;
         $form_data = \CmdiValueExtractor::extract($form_state);
 
-        $creator = new \CmdiCreator();
-
         try {
-            $creator->setCmdi($templateName, $form_data, $owner);
-            $generatedCmdi = $creator->getCmdi();
-        } catch (\CmdiCreatorException $e) {
+            $this->cmdiCreator->setCmdi($templateName, $form_data, $owner);
+            $generatedCmdi = $this->cmdiCreator->getCmdi();
+        } catch (CmdiCreatorException $e) {
             $form_state->setErrorByName('error', $e->getMessage());
             return $form;
         }

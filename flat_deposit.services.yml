@@ -1,4 +1,15 @@
 services:
+  flat_deposit.cmdi_creator:
+    class: Drupal\flat_deposit\Cmdi\Creator\CmdiCreator
+
+  flat_deposit.bundle_ingest_processor:
+    class: Drupal\flat_deposit\Ingest\BundleIngestProcessor
+    arguments: ['@entity_type.manager', '@module_handler']
+
+  logger.channel.flat_deposit:
+    parent: logger.channel_base
+    arguments: ['flat_deposit']
+
   stream_wrapper.metadata:
     class: Drupal\flat_deposit\StreamWrapper\MetadataStreamWrapper
     tags:
