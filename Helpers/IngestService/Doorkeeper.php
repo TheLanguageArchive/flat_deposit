@@ -107,8 +107,12 @@ $config_general = \Drupal::config('flat_deposit.settings')->get('flat_deposit_ge
         curl_close($ch);
 
         if ($httpcode != 200 && $httpcode != 202 ) {
-            $message = 'Error triggering doorkeeper' . $val;
-            throw new IngestServiceException ($message);
+            \Drupal::logger('flat_deposit')->error('DoorKeeper rejected SIP @sip with HTTP @status: @response', [
+                '@sip' => $sipId,
+                '@status' => $httpcode,
+                '@response' => mb_substr((string) $val, 0, 2000),
+            ]);
+            throw new IngestServiceException('System: The archive service could not start processing this bundle. Please try again.');
         } else {
             return TRUE;
         }
@@ -174,24 +178,73 @@ $config = \Drupal::config('flat_deposit.settings')->get('flat_deposit_doorkeeper
 
         // Check time criterion
         if ($time >= $maxWait){
-            $message = "Max time of $maxWait seconds exceeded; Doorkeeper does not finish";
+            $message = 'System: The archive service is taking longer than expected. Please try again later or contact support.';
             throw new IngestServiceException ($message);
         }
 
         // check outcome doorkeeper
         $val = $this->doGetRequest($sipId);
-        $xml =simplexml_load_string($val) ;
+        $xml = simplexml_load_string($val);
+
+        if (!$xml) {
+            \Drupal::logger('flat_deposit')->error('DoorKeeper returned invalid status XML for SIP @sip.', [
+                '@sip' => $sipId,
+            ]);
+            throw new IngestServiceException('System: The archive service returned an unreadable response. Please try again.');
+        }
 
 
-        if ($xml['status'] != 'succeeded'){
-            $message = 'Doorkeeper error' . $val;
-            throw new IngestServiceException ($message);
+        if ((string) $xml['status'] !== 'succeeded') {
+            $messages = self::userMessagesFromXml($xml);
+            \Drupal::logger('flat_deposit')->error('DoorKeeper processing failed for SIP @sip: @messages', [
+                '@sip' => $sipId,
+                '@messages' => implode(' | ', $messages),
+            ]);
+            throw new IngestServiceException(implode("\n", $messages));
         } else {
             $fid = $xml['fid'];
 
             return $fid;
         }
 
+    }
+
+    /**
+     * Extracts curated depositor messages from a DoorKeeper status response.
+     *
+     * The technical log and stack traces remain in DoorKeeper's devel.log.
+     * Only ERROR events emitted through nl.mpi.tla.flat.deposit.user.* are
+     * suitable for display in a Drupal report.
+     *
+     * @return string[]
+     *   Deduplicated, categorized messages.
+     */
+    public static function userMessagesFromXml(\SimpleXMLElement $xml): array
+    {
+        $messages = [];
+        $events = $xml->xpath(
+            '//*[local-name()="event" and @level="ERROR" and starts-with(@logger, "nl.mpi.tla.flat.deposit.user.")]'
+        ) ?: [];
+
+        foreach ($events as $event) {
+            $messageNodes = $event->xpath('./*[local-name()="message"]') ?: [];
+            if (!$messageNodes) {
+                continue;
+            }
+            $logger = (string) $event['logger'];
+            $category = substr($logger, strrpos($logger, '.') + 1);
+            $text = trim(preg_replace('/\s+/', ' ', (string) $messageNodes[0]));
+            if ($text === '') {
+                continue;
+            }
+            $messages[] = ucfirst($category) . ': ' . $text;
+        }
+
+        $messages = array_values(array_unique($messages));
+        if (!$messages) {
+            $messages[] = 'System: The bundle could not be processed. Please try again. If the problem continues, contact support.';
+        }
+        return array_slice($messages, 0, 10);
     }
 
 }

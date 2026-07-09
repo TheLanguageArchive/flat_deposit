@@ -341,7 +341,18 @@ class Bundle extends SIP
         );
 
         if ($additional_message) {
-            $body .= '<p>Exception message:</p><p>' . htmlspecialchars($additional_message, ENT_QUOTES) . '</p>';
+            $messages = array_values(array_filter(array_map(
+                'trim',
+                preg_split('/\R+/', $additional_message) ?: [],
+            )));
+            $body .= '<h3>What went wrong</h3><ul>';
+            foreach (array_slice(array_unique($messages), 0, 10) as $message) {
+                $body .= '<li>' . htmlspecialchars($message, ENT_QUOTES) . '</li>';
+            }
+            $body .= '</ul>';
+            $body .= $this->test
+                ? '<p>Review the indicated metadata fields or files, save your changes, and validate the bundle again.</p>'
+                : '<p>You can retry archiving the bundle. If a system error continues, contact support.</p>';
         }
 
         FlatReport::createForBundle(
