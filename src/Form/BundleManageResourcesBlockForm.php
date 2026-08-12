@@ -132,7 +132,15 @@ class BundleManageResourcesBlockForm extends FormBase
 
                 if ($location) {
 
-                    $dirname = \Drupal::service('file_system')->basename($location);
+                    // Validation moves the files to freeze://data/{bundle_id}
+                    // and updates flat_location accordingly. Keep using that
+                    // location to list the files, but display the directory the
+                    // depositor originally selected instead of the numeric
+                    // freeze directory.
+                    $display_location = $node->hasField('flat_original_path') && !$node->get('flat_original_path')->isEmpty()
+                        ? $node->get('flat_original_path')->value
+                        : $location;
+                    $dirname = \Drupal::service('file_system')->basename(rtrim($display_location, '/'));
                     $form['flat_bundle_manage_resources']['#prefix'] = '<h2>Files in folder <i>"' . $dirname . '"</i> to be added to this bundle:</h2>';
                 }
 
