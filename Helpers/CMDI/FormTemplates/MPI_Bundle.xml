@@ -173,11 +173,13 @@ Additional field is data. Data items are hidden in drupal. Required info is the 
             <item id="field_08" name="EmailAddress" type="Leaf" inherited="true" minOccurrence="0">
             <title>Email Address</title>
             <type>textfield</type>
+            <validation pattern="([a-zA-Z0-9_\-\.]+)@([a-zA-Z0-9_\-\.]+)\.([a-zA-Z]{2,63})" message="Enter a valid email address."/>
         </item>
         <item id="field_09" name="ORCID" type="Leaf" inherited="true" minOccurrence="0">
             <title>ORCID</title>
             <description>Enter your ORCID iD as a URL (starting with https://orcid.org/)</description>
             <type>textitem</type>
+            <validation pattern="https?:\/\/orcid.org\/(\d{4})-(\d{4})-(\d{4})-(\d{3}[0-9X])" message="Enter a valid ORCID URL, for example https://orcid.org/0000-0000-0000-0000."/>
             <component>Contributor</component>
         </item>
     </item>
@@ -247,6 +249,7 @@ Additional field is data. Data items are hidden in drupal. Required info is the 
                 <title>Id</title>
                 <type>textfield</type>
                 <description>Valid entries are: ISO639-3 language code (e.g. ISO639-3:nld) | Unknown | Unspecified</description>
+                <validation pattern="ISO639-3:[a-z]{3}|Unknown|Unspecified" message="Enter an ISO 639-3 language code (for example ISO639-3:nld), Unknown, or Unspecified."/>
        	 	<data>
             		<role>flat-lang-autocomplete-destination</role>
         	</data>
