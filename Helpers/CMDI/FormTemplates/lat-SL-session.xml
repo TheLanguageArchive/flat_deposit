@@ -43,6 +43,7 @@ Additional fied is data. data items are hidden in drupal. Required info is the c
             <type>textfield</type>
             <title>Creation date</title>
             <description>CreationDate notation options: yyyy | yyyy-mm | yyyy-mm-dd | Unknown | Unspecified</description>
+            <validation pattern="[0-9]{4}(-(0[1-9]|1[012])(-([0-2][0-9]|3[01]))?)?(/[0-9]{4}(-(0[1-9]|1[012])(-([0-2][0-9]|3[01]))?)?)?|Unknown|Unspecified" message="Enter a valid date: yyyy, yyyy-mm, yyyy-mm-dd, a date range, Unknown, or Unspecified."/>
         </item>
         <item id="fieldset_01" name="descriptions" type="Composite" minOccurrence="0">
             <type>fieldset</type>
@@ -526,6 +527,7 @@ Additional fied is data. data items are hidden in drupal. Required info is the c
                     <title>BirthDate</title>
                     <type>textfield</type>
                     <description>BirthDate notation options: yyyy | yyyy-mm | yyyy-mm-dd | Unknown | Unspecified</description>
+                    <validation pattern="[0-9]{4}(-(0[1-9]|1[012])(-([0-2][0-9]|3[01]))?)?(/[0-9]{4}(-(0[1-9]|1[012])(-([0-2][0-9]|3[01]))?)?)?|Unknown|Unspecified" message="Enter a valid date: yyyy, yyyy-mm, yyyy-mm-dd, a date range, Unknown, or Unspecified."/>
                     <default>Unspecified</default>
                 </item>
                 <item id="field_52" name="Sex" type="Leaf" minOccurrence="1">

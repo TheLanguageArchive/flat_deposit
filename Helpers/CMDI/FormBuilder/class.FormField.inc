@@ -1,5 +1,7 @@
 <?php
 
+use Drupal\Core\Form\FormStateInterface;
+
 class FormField
 {
     /**
@@ -77,6 +79,7 @@ class FormField
         $this->setFieldRequired($formField);
         $this->setFieldDescription($formField);
         $this->setFieldDataAttributes($formField);
+        $this->setFieldValidation($formField);
         $this->formField = $formField;
     }
 
@@ -241,6 +244,40 @@ class FormField
             foreach ($this->formTemplateNode->data->children() as $attribute => $value) {
                 $formField['#attributes']['data-' . $attribute] = (string)$value;
             }
+        }
+    }
+
+    /**
+     * Adds the schema-derived validator declared by a form-template field.
+     */
+    private function setFieldValidation(&$formField)
+    {
+        if (!isset($this->formTemplateNode->validation['pattern'])) {
+            return;
+        }
+
+        $formField['#flat_cmdi_pattern'] = (string) $this->formTemplateNode->validation['pattern'];
+        $formField['#flat_cmdi_validation_message'] = isset($this->formTemplateNode->validation['message'])
+            ? (string) $this->formTemplateNode->validation['message']
+            : t('The value is not valid.');
+        $formField['#element_validate'][] = [self::class, 'validatePattern'];
+    }
+
+    /**
+     * Validates a form-template field against its XML Schema regular expression.
+     */
+    public static function validatePattern(array &$element, FormStateInterface $form_state, array &$complete_form)
+    {
+        $value = trim((string) $element['#value']);
+        if ($value === '') {
+            return;
+        }
+
+        $pattern = $element['#flat_cmdi_pattern'];
+        $regex = '~^(?:' . str_replace('~', '\\~', $pattern) . ')$~D';
+
+        if (preg_match($regex, $value) !== 1) {
+            $form_state->setError($element, $element['#flat_cmdi_validation_message']);
         }
     }
 

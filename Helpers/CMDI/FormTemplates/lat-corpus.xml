@@ -92,6 +92,7 @@ Additional field is data. Data items are hidden in drupal. Required info is the 
                 <type>textfield</type>
                 <title>Date</title>
                 <description>CreationDate notation options: yyyy | yyyy-mm | yyyy-mm-dd | Unknown | Unspecified</description>
+                <validation pattern="[0-9]{4}(-(0[1-9]|1[012])(-([0-2][0-9]|3[01]))?)?(/[0-9]{4}(-(0[1-9]|1[012])(-([0-2][0-9]|3[01]))?)?)?|Unknown|Unspecified" message="Enter a valid date: yyyy, yyyy-mm, yyyy-mm-dd, a date range, Unknown, or Unspecified."/>
             </item>
             <item id="field_10" name="Publisher" type="Leaf" multival="true" minOccurrence="0">
                 <title>Publisher</title>
@@ -367,6 +368,7 @@ Additional field is data. Data items are hidden in drupal. Required info is the 
                     <type>textfield</type>
                     <title>Date</title>
                     <description>CreationDate notation options: yyyy | yyyy-mm | yyyy-mm-dd | Unknown | Unspecified</description>
+                    <validation pattern="[0-9]{4}(-(0[1-9]|1[012])(-([0-2][0-9]|3[01]))?)?(/[0-9]{4}(-(0[1-9]|1[012])(-([0-2][0-9]|3[01]))?)?)?|Unknown|Unspecified" message="Enter a valid date: yyyy, yyyy-mm, yyyy-mm-dd, a date range, Unknown, or Unspecified."/>
                 </item>
                 <item id="field_48" name="Owner" type="Leaf" minOccurrence="1">
                     <title>Owner</title>
