@@ -25,7 +25,11 @@ final class BundleMetadataAjaxHelper {
     $actions_form['#action'] = $canonical_url;
     $resources_form['#action'] = $canonical_url;
 
-    return [
+    // Update-flavour staging bundles get an extra pane showing the archived
+    // resources so the depositor can mark them for removal before submitting.
+    // Additions/replacements are still handled by the standard resources form
+    // (files dropped into flat_location).
+    $pane = [
       '#type' => 'container',
       '#attributes' => [
         'id' => 'flat-browser-bundle-pane',
@@ -33,8 +37,14 @@ final class BundleMetadataAjaxHelper {
       ],
       'messages' => ['#type' => 'status_messages'],
       'resources' => $resources_form,
-      'actions' => $actions_form,
     ];
+    if ($bundle->get('flat_type')->value === 'update') {
+      $update_resources_form = \Drupal::formBuilder()->getForm(BundleUpdateResourcesForm::class, $bundle);
+      $update_resources_form['#action'] = $canonical_url;
+      $pane['update_resources'] = $update_resources_form;
+    }
+    $pane['actions'] = $actions_form;
+    return $pane;
   }
 
 }

@@ -2,13 +2,15 @@
 
 namespace Drupal\flat_deposit\Form;
 
+use Drupal\Core\Datetime\DateFormatterInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
+use Drupal\Core\Url;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
 /**
- * Provides bulk actions for the current user's deposit reports.
+ * Provides the reports table with bulk actions for the current user.
  *
  * Reports are flat_report entities owned by the user.
  */
@@ -21,8 +23,16 @@ class ReportsActionsForm extends FormBase {
    */
   protected $entityTypeManager;
 
-  public function __construct(EntityTypeManagerInterface $entity_type_manager) {
+  /**
+   * The date formatter.
+   *
+   * @var \Drupal\Core\Datetime\DateFormatterInterface
+   */
+  protected $dateFormatter;
+
+  public function __construct(EntityTypeManagerInterface $entity_type_manager, DateFormatterInterface $date_formatter) {
     $this->entityTypeManager = $entity_type_manager;
+    $this->dateFormatter = $date_formatter;
   }
 
   /**
@@ -30,7 +40,8 @@ class ReportsActionsForm extends FormBase {
    */
   public static function create(ContainerInterface $container) {
     return new static(
-      $container->get('entity_type.manager')
+      $container->get('entity_type.manager'),
+      $container->get('date.formatter'),
     );
   }
 
@@ -45,10 +56,66 @@ class ReportsActionsForm extends FormBase {
    * {@inheritdoc}
    */
   public function buildForm(array $form, FormStateInterface $form_state) {
+    $storage = $this->entityTypeManager->getStorage('flat_report');
+    $ids = $storage->getQuery()
+      ->condition('uid', $this->currentUser()->id())
+      ->sort('created', 'DESC')
+      ->accessCheck(TRUE)
+      ->pager(25, 1)
+      ->execute();
+
+    $options = [];
+    foreach ($storage->loadMultiple($ids) as $report) {
+      $view_url = Url::fromRoute('flat_deposit.dashboard', [], [
+        'query' => [
+          'dashboard_tab' => 'reports',
+          'deposit_report' => $report->id(),
+        ],
+      ]);
+      $detail_url = Url::fromRoute('flat_deposit.dashboard_report', [
+        'flat_report' => $report->id(),
+      ]);
+      $link = [
+        '#type' => 'link',
+        '#title' => $report->label(),
+        '#url' => $view_url,
+        '#attributes' => [
+          'class' => ['flat-deposit-report-pane-link'],
+          'data-flat-deposit-report-id' => (string) $report->id(),
+          'data-flat-deposit-report-url' => $detail_url->toString(),
+        ],
+      ];
+      $options[$report->id()] = [
+        'title' => ['data' => $link],
+        'created' => $this->dateFormatter->format((int) $report->get('created')->value, 'short'),
+      ];
+    }
+
+    $form['reports'] = [
+      '#type' => 'tableselect',
+      '#header' => [
+        'title' => $this->t('Report'),
+        'created' => $this->t('Created'),
+      ],
+      '#options' => $options,
+      '#empty' => $this->t('No reports available.'),
+      '#attributes' => ['class' => ['flat-deposit-dashboard__table', 'flat-deposit-dashboard__selection-table']],
+    ];
+
+    $form['pager'] = ['#type' => 'pager', '#element' => 1];
+
     $form['actions'] = [
       '#type' => 'container',
       '#attributes' => ['class' => ['container-inline']],
     ];
+
+    if ($options) {
+      $form['actions']['delete_selected'] = [
+        '#type' => 'submit',
+        '#value' => $this->t('Delete selected reports'),
+        '#submit' => ['::deleteSelectedSubmit'],
+      ];
+    }
 
     $form['actions']['delete_all_reports'] = [
       '#type' => 'submit',
@@ -73,11 +140,32 @@ class ReportsActionsForm extends FormBase {
   }
 
   /**
+   * Submit handler for deleting the reports selected via checkboxes.
+   */
+  public function deleteSelectedSubmit(array &$form, FormStateInterface $form_state) {
+    $selected = array_filter((array) $form_state->getValue('reports'));
+    if (!$selected) {
+      $this->messenger()->addWarning($this->t('No reports selected.'));
+      $this->redirectToReportsTab($form_state);
+      return;
+    }
+    $storage = $this->entityTypeManager->getStorage('flat_report');
+    $reports = $storage->loadMultiple(array_keys($selected));
+    $deletable = array_filter($reports, static fn($r) => $r->access('delete'));
+    if ($deletable) {
+      $storage->delete($deletable);
+    }
+    $this->messenger()->addStatus($this->t('Deleted @count report(s).', ['@count' => count($deletable)]));
+    $this->redirectToReportsTab($form_state);
+  }
+
+  /**
    * Submit handler for deleting all of the current user's reports.
    */
   public function deleteAllSubmit(array &$form, FormStateInterface $form_state) {
     $count = $this->deleteReports();
     $this->messenger()->addStatus($this->t('Deleted @count reports.', ['@count' => $count]));
+    $this->redirectToReportsTab($form_state);
   }
 
   /**
@@ -86,6 +174,16 @@ class ReportsActionsForm extends FormBase {
   public function deleteOlderThanTwoWeeksSubmit(array &$form, FormStateInterface $form_state) {
     $count = $this->deleteReports(strtotime('-2 weeks'));
     $this->messenger()->addStatus($this->t('Deleted @count reports older than 2 weeks.', ['@count' => $count]));
+    $this->redirectToReportsTab($form_state);
+  }
+
+  /**
+   * Keeps the user on the reports tab after a submit.
+   */
+  protected function redirectToReportsTab(FormStateInterface $form_state): void {
+    $form_state->setRedirect('flat_deposit.dashboard', [], [
+      'query' => ['dashboard_tab' => 'reports'],
+    ]);
   }
 
   /**

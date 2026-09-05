@@ -60,7 +60,7 @@
             var choose = document.createElement('button');
             choose.type = 'button';
             choose.className = 'external-source-tree__folder';
-            choose.innerHTML = '<span class="external-source-tree__icon" aria-hidden="true"></span><span></span>';
+            choose.innerHTML = '<span class="tree-icon media-icon icon-folder external-source-tree__icon" aria-hidden="true"><svg class="v-fb-icon icon-svg"><use xlink:href="#icon-folder"></use></svg></span><span></span>';
             choose.lastChild.textContent = item.label;
             choose.disabled = !item.value;
             line.appendChild(choose);

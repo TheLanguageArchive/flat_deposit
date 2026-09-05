@@ -6,9 +6,11 @@ use Drupal\Core\Datetime\DateFormatterInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
+use Drupal\Core\Url;
 use Drupal\flat_deposit\Controller\DashboardController;
 use Drupal\flat_deposit\Entity\FlatBundle;
 use Drupal\flat_deposit\Entity\FlatBundleInterface;
+use Drupal\flat_deposit\Entity\FlatReport;
 use Drupal\flat_deposit\Helper\BundleActionHelper;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
@@ -43,6 +45,10 @@ final class BundlesBatchActionsForm extends FormBase {
    * {@inheritdoc}
    */
   public function buildForm(array $form, FormStateInterface $form_state): array {
+    // Never restore a prior selection when this transient dashboard form is
+    // revisited from browser history.
+    $form['#attributes']['autocomplete'] = 'off';
+
     $storage = $this->entityTypeManager->getStorage('flat_bundle');
     $ids = $storage->getQuery()
       ->condition('uid', $this->currentUser()->id())
@@ -56,20 +62,32 @@ final class BundlesBatchActionsForm extends FormBase {
       if (!$bundle instanceof FlatBundleInterface) {
         continue;
       }
-      $eligible_actions = $this->eligibleActions($bundle->getStatus());
+      $metadata_available = $this->metadataAvailable($bundle);
+      $eligible_actions = $this->eligibleActions($bundle, $metadata_available);
+      $status_label = $this->statusLabel($bundle->getStatus());
+      $failure_report_url = $this->failureReportUrl($bundle);
+      $status_data = $failure_report_url !== NULL
+        ? ['#type' => 'link', '#title' => $status_label, '#url' => $failure_report_url]
+        : $status_label;
       $options[$bundle->id()] = [
         '#attributes' => [
           'data-flat-deposit-bundle-id' => (string) $bundle->id(),
+          'data-flat-deposit-status' => (string) $bundle->getStatus(),
           'data-flat-deposit-eligible-actions' => implode(' ', $eligible_actions),
-          'data-flat-deposit-status-label' => $this->statusLabel($bundle->getStatus()),
+          'data-flat-deposit-status-label' => $status_label,
+          'data-flat-deposit-metadata-label' => $metadata_available ? (string) $this->t('Yes') : (string) $this->t('No'),
         ],
         'title' => [
           'data' => $bundle->toLink()->toRenderable(),
         ],
         'parent' => $bundle->get('flat_parent_title')->value ?: $this->t('Unknown'),
         'status' => [
-          'data' => $this->statusLabel($bundle->getStatus()),
+          'data' => $status_data,
           'class' => ['views-field-flat-bundle-status'],
+        ],
+        'metadata' => [
+          'data' => $metadata_available ? $this->t('Yes') : $this->t('No'),
+          'class' => ['views-field-flat-bundle-metadata'],
         ],
         'changed' => $this->dateFormatter->format((int) $bundle->get('changed')->value, 'short'),
       ];
@@ -81,19 +99,20 @@ final class BundlesBatchActionsForm extends FormBase {
         'title' => $this->t('Name'),
         'parent' => $this->t('Part of collection'),
         'status' => $this->t('Status'),
+        'metadata' => $this->t('Metadata'),
         'changed' => $this->t('Last changed'),
       ],
       '#options' => $options,
       '#empty' => $this->t('No bundles in progress'),
       '#attributes' => [
-        'class' => ['flat-deposit-dashboard__table', 'flat-deposit-dashboard__bundles-table'],
+        'class' => ['flat-deposit-dashboard__table', 'flat-deposit-dashboard__selection-table', 'flat-deposit-dashboard__bundles-table'],
       ],
     ];
 
     $form['pager'] = ['#type' => 'pager'];
     $form['batch_action'] = [
       '#type' => 'select',
-      '#title' => $this->t('Action'),
+      '#title' => $this->t('Choose an action first, then choose to which bundles it should be applied'),
       '#options' => [
         'validate' => $this->t('Validate bundles'),
         'reopen' => $this->t('Re-open bundles'),
@@ -123,11 +142,6 @@ final class BundlesBatchActionsForm extends FormBase {
       '#type' => 'submit',
       '#value' => $label,
       '#submit' => [$submit],
-      '#ajax' => [
-        'callback' => '::refreshDashboardAjax',
-        'wrapper' => 'flat-deposit-dashboard',
-        'progress' => ['type' => 'throbber'],
-      ],
     ];
   }
 
@@ -164,7 +178,7 @@ final class BundlesBatchActionsForm extends FormBase {
     foreach ($bundles as $bundle) {
       $errors = $this->validationErrors($bundle);
       if ($errors) {
-        $this->messenger()->addError($this->t('@bundle was not queued for validation: @reasons', [
+        $this->messenger()->addError($this->t('Validation could not start for @bundle: @reasons', [
           '@bundle' => $bundle->label(),
           '@reasons' => implode('; ', $errors),
         ]));
@@ -175,7 +189,7 @@ final class BundlesBatchActionsForm extends FormBase {
       }
     }
     if ($queued) {
-      $this->messenger()->addStatus($this->t('Validation queued for: @bundles.', [
+      $this->messenger()->addStatus($this->t('Validation started for: @bundles.', [
         '@bundles' => implode(', ', $queued),
       ]));
     }
@@ -193,7 +207,6 @@ final class BundlesBatchActionsForm extends FormBase {
 
     $reopened = [];
     $allowed = [
-      FlatBundle::STATUS_VALIDATING,
       FlatBundle::STATUS_FAILED,
       FlatBundle::STATUS_ARCHIVE_FAILED,
       FlatBundle::STATUS_VALID,
@@ -240,7 +253,7 @@ final class BundlesBatchActionsForm extends FormBase {
       }
     }
     if ($queued) {
-      $this->messenger()->addStatus($this->t('Archiving queued for: @bundles.', [
+      $this->messenger()->addStatus($this->t('Archiving started for: @bundles.', [
         '@bundles' => implode(', ', $queued),
       ]));
     }
@@ -279,7 +292,7 @@ final class BundlesBatchActionsForm extends FormBase {
   protected function validationErrors(FlatBundleInterface $bundle): array {
     $id = $bundle->id();
     $errors = [];
-    if (!in_array($bundle->getStatus(), [FlatBundle::STATUS_OPEN, FlatBundle::STATUS_FAILED], TRUE)) {
+    if ($bundle->getStatus() !== FlatBundle::STATUS_OPEN) {
       $errors[] = (string) $this->t('status is @status', ['@status' => $this->statusLabel($bundle->getStatus())]);
     }
     if ($bundle->get('flat_parent')->isEmpty()) {
@@ -348,14 +361,50 @@ final class BundlesBatchActionsForm extends FormBase {
   protected function statusLabel(?string $status): string {
     return match ($status) {
       FlatBundle::STATUS_OPEN => (string) $this->t('Open'),
+      FlatBundle::STATUS_VALID => (string) $this->t('Open'),
       FlatBundle::STATUS_FAILED => (string) $this->t('Validation failed'),
       FlatBundle::STATUS_ARCHIVE_FAILED => (string) $this->t('Archiving failed'),
-      FlatBundle::STATUS_VALIDATING => (string) $this->t('Validation in progress'),
-      FlatBundle::STATUS_VALID => (string) $this->t('Valid'),
-      FlatBundle::STATUS_PROCESSING => (string) $this->t('Processing'),
+      FlatBundle::STATUS_VALIDATING => (string) $this->t('Validating'),
+      FlatBundle::STATUS_ARCHIVING => (string) $this->t('Archiving'),
+      FlatBundle::STATUS_PROCESSING => (string) $this->t('Archiving'),
       FlatBundle::STATUS_ARCHIVED => (string) $this->t('Archived'),
-      default => (string) $this->t('Unknown'),
+      default => $status ? ucfirst(str_replace('_', ' ', $status)) : (string) $this->t('Unknown'),
     };
+  }
+
+  /**
+   * Returns the dashboard URL of the most recent failure report for a bundle,
+   * or NULL when the bundle is not in a failed state or has no report yet.
+   */
+  protected function failureReportUrl(FlatBundleInterface $bundle): ?Url {
+    $status = $bundle->getStatus();
+    if (!in_array($status, [FlatBundle::STATUS_FAILED, FlatBundle::STATUS_ARCHIVE_FAILED], TRUE)) {
+      return NULL;
+    }
+    $action = $status === FlatBundle::STATUS_FAILED ? 'Validation' : 'Archiving';
+    $title = FlatReport::workflowTitle($bundle->label(), $action, FALSE);
+
+    $ids = $this->entityTypeManager->getStorage('flat_report')
+      ->getQuery()
+      ->condition('uid', $this->currentUser()->id())
+      ->condition('title', $title)
+      ->sort('created', 'DESC')
+      ->range(0, 1)
+      ->accessCheck(TRUE)
+      ->execute();
+
+    if (empty($ids)) {
+      return NULL;
+    }
+    $report = $this->entityTypeManager->getStorage('flat_report')->load(reset($ids));
+    return $report?->toUrl('canonical');
+  }
+
+  /**
+   * Returns TRUE when a bundle has an attached metadata file.
+   */
+  protected function metadataAvailable(FlatBundleInterface $bundle): bool {
+    return !$bundle->get('flat_cmdi_file')->isEmpty();
   }
 
   /**
@@ -364,13 +413,13 @@ final class BundlesBatchActionsForm extends FormBase {
    * @return string[]
    *   Action machine names used by the batch-action selector.
    */
-  protected function eligibleActions(?string $status): array {
+  protected function eligibleActions(FlatBundleInterface $bundle, bool $metadata_available): array {
+    $status = $bundle->getStatus();
     $actions = [];
-    if (in_array($status, [FlatBundle::STATUS_OPEN, FlatBundle::STATUS_FAILED], TRUE)) {
+    if ($status === FlatBundle::STATUS_OPEN && $metadata_available) {
       $actions[] = 'validate';
     }
     if (in_array($status, [
-      FlatBundle::STATUS_VALIDATING,
       FlatBundle::STATUS_FAILED,
       FlatBundle::STATUS_ARCHIVE_FAILED,
       FlatBundle::STATUS_VALID,

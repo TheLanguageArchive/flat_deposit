@@ -25,6 +25,9 @@ class FlatBundleDeleteForm extends ContentEntityDeleteForm {
       $form['#action'] = $this->entity->toUrl('delete-form', [
         'query' => ['embedded' => 1],
       ])->toString();
+      // The AJAX submit returns OpenDashboardCommand, whose client handler
+      // must remain available after the actions form is replaced.
+      $form['#attached']['library'][] = 'flat_deposit/bundle_status_refresh';
     }
     return $form;
   }
@@ -35,6 +38,7 @@ class FlatBundleDeleteForm extends ContentEntityDeleteForm {
   protected function actions(array $form, FormStateInterface $form_state): array {
     $actions = parent::actions($form, $form_state);
     if ($this->isPaneEmbedded() && isset($actions['submit'])) {
+      $actions['submit']['#id'] = 'flat-bundle-delete-submit';
       $actions['submit']['#ajax'] = [
         'callback' => [$this, 'deleteAjax'],
         'wrapper' => 'flat-browser-bundle-pane',
@@ -71,9 +75,16 @@ class FlatBundleDeleteForm extends ContentEntityDeleteForm {
     }
 
     $response = new AjaxResponse();
+    // The dashboard is loaded in a second AJAX request immediately after this
+    // response. Remove the normal deferred message and carry the notice in
+    // the command so it is available to that request without a session race.
+    \Drupal::messenger()->deleteByType('status');
     $response->addCommand(new OpenDashboardCommand(
       (int) $form_state->get('flat_deposit_parent_id'),
       Url::fromRoute('flat_deposit.dashboard')->toString(),
+      '',
+      'deleted',
+      $this->entity->label(),
     ));
     return $response;
   }
@@ -84,7 +95,7 @@ class FlatBundleDeleteForm extends ContentEntityDeleteForm {
   protected function isPaneEmbedded(): bool {
     $request = \Drupal::request();
     return (bool) $request->query->get('embedded')
-      || (bool) $request->query->get('ajax_flat_browser')
+      || (bool) $request->query->get('ajax_collection_browser')
       || $request->query->get('_wrapper_format') === 'drupal_ajax';
   }
 

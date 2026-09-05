@@ -1,31 +1,13 @@
-{% if available_presets|length > 0 %}
-	<div class="dropdown">
-		<span class="flat-deposit-button-wrap flat-deposit-button-wrap--default">
-			<svg class="flat-deposit-button__icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>
-			<button class="flat-deposit-button flat-deposit-button--default dropdown-toggle" type="button" title="Load preset" aria-label="Load preset" id="load-menu-{{ component_id }}" data-bs-toggle="dropdown" data-toggle="dropdown" aria-expanded="false"></button>
-		</span>
-		<ul class="dropdown-menu pull-right" aria-labelledby="load-menu-{{ component_id }}">
-			{% for cmdi_preset_id, available_preset in available_presets %}
-				<li data-role="available-preset-{{ cmdi_preset_id }}">
-					<a class="flat-cmdi-preset-select" data-role="load-flat-cmdi-preset" data-component-id="{{ component_id }}" data-cmdi-preset-id="{{ cmdi_preset_id }}" href="#">{{ available_presets }}</a>
-					<a class="flat-cmdi-preset-delete" title="Delete preset" data-role="delete-flat-cmdi-preset" data-cmdi-preset-id="{{ cmdi_preset_id }}" href="#">
-						<svg class="flat-deposit-link-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v5M14 11v5"/></svg>
-					</a>
-				</li>
-			{% endfor %}
-		</ul>
-	</div>
-{% endif %}
 <div class="dropdown">
 	<span class="flat-deposit-button-wrap flat-deposit-button-wrap--default">
 		<svg class="flat-deposit-button__icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h12l2 2v14H5zM8 4v6h8V4M8 20v-6h8v6"/></svg>
-		<button class="flat-deposit-button flat-deposit-button--default dropdown-toggle" type="button" title="Save preset" aria-label="Save preset" id="save-menu-{{ component_id }}" data-bs-toggle="dropdown" data-toggle="dropdown" aria-expanded="false"></button>
+		<button class="flat-deposit-button flat-deposit-button--default dropdown-toggle" type="button" title="Save preset" aria-label="Save preset" id="save-menu-{{ component_id }}" data-role="flat-preset-dropdown" aria-expanded="false"></button>
 	</span>
 	<div class="dropdown-menu pull-right" aria-labelledby="save-menu-{{ component_id }}">
 		<div class="flat-dropdown-save">
 			<div class="description card-header">{{ description }}</div>
 			<div class="fieldset-wrapper">
-				<input type="text" class="form-control" placeholder="Label" data-role="cmdi-label-{{ cmdi_id }}" data-cmdi-enter="true"/>
+				<input type="text" class="form-control" placeholder="Preset name" aria-label="Preset name" data-role="cmdi-label-{{ cmdi_id }}" data-cmdi-enter="true"/>
 				<span class="flat-deposit-button-wrap flat-deposit-button-wrap--primary">
 					<svg class="flat-deposit-button__icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg>
 					<button type="button" class="flat-deposit-button flat-deposit-button--primary" data-role="open-flat-modal" data-cmdi-data='{{ cmdi_data }}'>Save</button>

@@ -358,7 +358,7 @@ class BundleActionHelper
     }
 
     /**
-     * Queues a bundle validation or archive operation for background work.
+     * Prepares a bundle and submits it to DoorKeeper immediately.
      */
     public static function send_request($nid, $action, $debug = FALSE)
     {
@@ -368,28 +368,33 @@ class BundleActionHelper
             return FALSE;
         }
 
-        if (in_array($bundle->getStatus(), [FlatBundle::STATUS_VALIDATING, FlatBundle::STATUS_PROCESSING], TRUE)) {
+        if (in_array($bundle->getStatus(), [
+            FlatBundle::STATUS_VALIDATING,
+            FlatBundle::STATUS_ARCHIVING,
+            FlatBundle::STATUS_PROCESSING,
+        ], TRUE)) {
             \Drupal::messenger()->addWarning(t('This bundle is already being processed.'));
             return FALSE;
         }
 
         $validate_only = (string) $action === 'Validate bundle';
-        $queue = \Drupal::service('queue')->get('flat_deposit_bundle_ingest');
-        $item_id = $queue->createItem([
-            'bundle_id' => (int) $nid,
-            'requester_uid' => (int) \Drupal::currentUser()->id(),
-            'validate_only' => $validate_only,
-        ]);
-
-        if ($item_id === FALSE) {
-            \Drupal::messenger()->addError(t('Unable to queue bundle processing.'));
+        try {
+            \Drupal::service('flat_deposit.bundle_ingest_processor')->schedule(
+                (int) $nid,
+                $validate_only,
+                (int) \Drupal::currentUser()->id(),
+            );
+        }
+        catch (\Throwable $exception) {
+            \Drupal::logger('flat_deposit')->error('Unable to submit bundle @id to DoorKeeper: @message', [
+                '@id' => $nid,
+                '@message' => $exception->getMessage(),
+            ]);
+            \Drupal::messenger()->addError(t('Unable to start bundle processing: @message', [
+                '@message' => $exception->getMessage(),
+            ]));
             return FALSE;
         }
-
-        // Reflect the queued operation immediately in the bundle overview and
-        // prevent duplicate submissions while the worker is pending.
-        $bundle->setStatus($validate_only ? FlatBundle::STATUS_VALIDATING : FlatBundle::STATUS_PROCESSING);
-        $bundle->save();
 
         return TRUE;
     }

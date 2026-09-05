@@ -55,15 +55,22 @@ class CmdiModalBuilder
 
     public static function modal()
     {
+      $renderer = \Drupal::service('renderer');
+      $blank = static::blank();
+      $loader = static::loader();
+      $confirm_delete = static::confirmDelete();
       return [
         '#theme' => 'flat_modal',
         '#attached' => [
           'drupalSettings' => [
             'flat_deposit' => [
               'flat_modal' => [
-                'flat_modal_blank' => static::blank(),
-                'flat_modal_loader' => static::loader(),
-                'flat_modal_confirm_delete' => static::confirmDelete(),
+                // drupalSettings is JSON. Render arrays become plain objects
+                // in JavaScript, so render the modal fragments before passing
+                // them to the client.
+                'flat_modal_blank' => (string) $renderer->renderInIsolation($blank),
+                'flat_modal_loader' => (string) $renderer->renderInIsolation($loader),
+                'flat_modal_confirm_delete' => (string) $renderer->renderInIsolation($confirm_delete),
               ],
             ],
           ],
@@ -137,8 +144,8 @@ class CmdiModalBuilder
       return [
         '#theme' => 'flat_modal_confirm',
         '#cmdi_id' => $cmdi_id,
-        '#title' => 'Provided label already exists',
-        '#description' => 'A preset with this label already exists. Would you like to replace it?',
+        '#title' => 'Preset name already exists',
+        '#description' => 'A preset with this name already exists. Would you like to replace it?',
       ];
       // @FIXME
       // theme() has been renamed to _theme() and should NEVER be called directly.

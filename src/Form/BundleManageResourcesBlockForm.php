@@ -92,7 +92,10 @@ class BundleManageResourcesBlockForm extends FormBase
 
                     //'#theme' => 'flat_bundle_manage_resources',
                     '#type' => 'table',
-                    '#header' => array(),
+                    '#header' => [
+                        'filename' => $this->t('File Name'),
+                        'type' => $this->t('Type'),
+                    ],
                     // Need to set #tree to be able to differentiate
                     // between the various delete buttons upon
                     // submission.
@@ -115,6 +118,10 @@ class BundleManageResourcesBlockForm extends FormBase
                     $safe_file = Html::escape($file);
                     $form['flat_bundle_manage_resources'][$id]['filename']['#markup'] = Markup::create(
                         '<span class="flat-deposit-resource"><span class="media-icon icon-' . $icon_type . ' flat-deposit-resource__icon"><svg class="icon-svg" focusable="false" aria-hidden="true"><use href="#' . $icon_id . '" xlink:href="#' . $icon_id . '"></use></svg></span><span class="flat-deposit-resource__name">' . $safe_file . '</span></span>'
+                    );
+                    $type_name = $this->getResourceTypeName($icon_type);
+                    $form['flat_bundle_manage_resources'][$id]['type']['#markup'] = Markup::create(
+                        '<span class="file-type-note">' . Html::escape($type_name) . '</span>'
                     );
                 }
 
@@ -141,7 +148,19 @@ class BundleManageResourcesBlockForm extends FormBase
                         ? $node->get('flat_original_path')->value
                         : $location;
                     $dirname = \Drupal::service('file_system')->basename(rtrim($display_location, '/'));
-                    $form['flat_bundle_manage_resources']['#prefix'] = '<h2>Files in folder <i>"' . $dirname . '"</i> to be added to this bundle:</h2>';
+                    $safe_dirname = Html::escape($dirname);
+                    $form['flat_bundle_manage_resources']['#prefix'] = Markup::create(
+                        '<div class="card">' .
+                        '  <div class="card-title">' .
+                        '    <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>' .
+                        '    ' . t('New Files') . ': ' . $safe_dirname .
+                        '  </div>' .
+                        '  <p class="description" style="margin-top:0; margin-bottom:12px;">' .
+                        t('These files will be included in the bundle.') .
+                        '  </p>' .
+                        '  <div class="table-wrap">'
+                    );
+                    $form['flat_bundle_manage_resources']['#suffix'] = '  </div></div>';
                 }
 
                 // normalizing currently saved metadata, null, empty str will be marked as empty array
@@ -223,5 +242,26 @@ class BundleManageResourcesBlockForm extends FormBase
         ];
 
         return $icons[$type] ?? 'icon-file';
+    }
+
+    /**
+     * Returns a human-readable file type name.
+     */
+    private function getResourceTypeName(string $type): string
+    {
+        $types = [
+            'pdf' => t('PDF Document'),
+            'image' => t('Image File'),
+            'audio' => t('Audio File'),
+            'video' => t('Video File'),
+            'zip' => t('Archive File'),
+            'code' => t('Code/Markup'),
+            'text' => t('Plain Text'),
+            'document' => t('Document'),
+            'folder' => t('Folder'),
+            'file' => t('Generic File'),
+        ];
+
+        return $types[$type] ?? t('Generic File');
     }
 }

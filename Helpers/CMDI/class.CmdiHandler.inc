@@ -232,14 +232,26 @@ class CmdiHandler extends SimpleXMLElement
 
 
     /**
-     * Add Cmdi 'isPartOf' property to cmdi Resource
+     * Add Cmdi 'isPartOf' property to cmdi Resource.
      *
-     * @param $xml SimpleXMLElement cmdi xml file
+     * Handles are not derivable from FIDs — they are UUIDs (with dashes) minted
+     * by the DoorKeeper's EPIC integration and stored on the parent's CMDI as
+     * MdSelfLink, while the FID uses underscores. Passing the parent's current
+     * handle is required so IsPartOf references the same string Fedora/GraphDB
+     * knows the parent by; deriving one from the FID silently drifts once the
+     * DoorKeeper mints a new handle for the parent (which happens on every
+     * child ingest via EPICHandleUpdate/UpdateCollections).
      *
-     * @param $parent_pid String FLAT identifier of the parent, as stored in
-     *   the parent node's field_pid (e.g. "lat_12345_comic_green_hornet").
+     * @param string $parent_fid
+     *   FLAT Fedora identifier of the parent (from field_fid),
+     *   e.g. "lat_12345_<uuid_underscored>".
+     * @param string|null $parent_handle
+     *   The parent's current handle URL as stored in its CMDI MdSelfLink,
+     *   e.g. "https://hdl.handle.net/12345/<uuid-dashed>". When NULL, only the
+     *   lat:flatURI attribute is written (the DoorKeeper can still resolve the
+     *   parent by FID via the fedoraNamespace check).
      */
-    public function addIsPartOfProperty($parent_pid)
+    public function addIsPartOfProperty($parent_fid, $parent_handle = NULL)
     {
 
         // Add isPartOf property to xml
@@ -248,18 +260,11 @@ class CmdiHandler extends SimpleXMLElement
             $this->children('cmd', TRUE)->Resources->addChild('IsPartOfList');
         }
 
-        // The DoorKeeper resolves the parent via the lat:flatURI attribute
-        // (the exact FLAT PID) and/or the handle in the element value
-        // ("hdl:<prefix>/<suffix>"). Derive the handle from the PID where the
-        // "<ns>_<prefix>_<suffix>" pattern allows it; fall back to the raw
-        // PID otherwise.
-        $handle = $parent_pid;
-        if (preg_match('/^[a-z]+[_:]([0-9A-Za-z]+)_(.+)$/', $parent_pid, $matches)) {
-            $handle = 'hdl:' . $matches[1] . '/' . $matches[2];
-        }
-
+        $handle = $parent_handle !== NULL && $parent_handle !== ''
+            ? (string) $parent_handle
+            : '';
         $is_part_of = $this->children('cmd', TRUE)->Resources->IsPartOfList->addChild('IsPartOf', $handle);
-        $is_part_of->addAttribute('lat:flatURI', $parent_pid, 'http://lat.mpi.nl/');
+        $is_part_of->addAttribute('lat:flatURI', $parent_fid, 'http://lat.mpi.nl/');
     }
 
     /**
@@ -878,38 +883,31 @@ class CmdiHandler extends SimpleXMLElement
         $lat_attributes = $ref->attributes('lat', TRUE);
 
         if (isset($lat_attributes['localURI'])) {
-            return basename($lat_attributes['localURI']);
+            return basename((string) $lat_attributes['localURI']);
         }
 
-        /*
-        if (isset($ref)){
-            return basename((String)$ref);
-        }
-        */
-
-        if (isset($lat_attributes->flatURI)) {
-            $pid = (string)$lat_attributes->flatURI;
-        } else {
-            // SPARQL query with hdl
-            $handle = (string)$resource->ResourceRef[0];
-            $query = "SELECT ?fid WHERE { ?fid <http://purl.org/dc/elements/1.1/identifier> \"" .
-                str_replace("hdl:", "https://hdl.handle.net/", $handle) . "\" }";
-
-            $connection = islandora_get_tuque_connection();
-            $res = $connection->repository->ri->sparqlQuery($query);
-
-            if (!empty($res)) {
-                $pid = $res[0]['fid']['value'];
-            } else {
-                $pid = FALSE;
+        // Archived CMDIs (fetched from Fedora for an update deposit) carry
+        // lat:flatURI + a handle URL but no localURI. Resolve the filename
+        // via the Drupal islandora_object node keyed on field_fid: DrupalSync
+        // sets that node's title to the resource filename during ingest, so
+        // it is the authoritative label to match against new/replacement
+        // files in the update-flavour bundle's flat_location.
+        if (isset($lat_attributes['flatURI'])) {
+            $fid = (string) $lat_attributes['flatURI'];
+            $nid = \Drupal\flat_deposit\Helper\FlatUtils::getParentNidByFid($fid);
+            if ($nid !== FALSE) {
+                $node = \Drupal\node\Entity\Node::load($nid);
+                if ($node) {
+                    return (string) $node->getTitle();
+                }
             }
+            return $fid;
         }
 
-        $fObj = islandora_object_load($pid);
-
-        $value = $fObj ? $fObj->label : "";
-
-        return $value;
+        // Last-resort fallback: the raw ResourceRef text (usually a handle
+        // URL). Yields a stable string per resource even when we cannot map
+        // it to a Drupal node.
+        return (string) $ref;
     }
 
     private function getCmdiResources()

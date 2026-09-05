@@ -41,16 +41,23 @@ class Bundle extends SIP
         }
 
         $info['cmdi_handling'] = $this->node->get('flat_cmdi_option')->value;
-        $info['policy'] = $this->node->get('flat_policies')->value;
-        $info['visibility'] = $this->node->get('flat_metadata_visibility')->value;
+        $isUpdate = $this->node->get('flat_type')->value === 'update';
 
         $required = array(
             'loggedin_user',
             'nid',
-            'policy',
             'cmdi_handling',
-            'visibility'
         );
+
+        // Access is selected only for a new bundle. Updates must retain the
+        // ACL already stored in Fedora, regardless of values left on an older
+        // staging entity.
+        if (!$isUpdate) {
+            $info['policy'] = $this->node->get('flat_policies')->value;
+            $info['visibility'] = $this->node->get('flat_metadata_visibility')->value;
+            $required[] = 'policy';
+            $required[] = 'visibility';
+        }
 
         $diff = array_diff($required, array_keys($info));
 
@@ -61,7 +68,7 @@ class Bundle extends SIP
         $this->info = $info;
 
         // set status of bundle
-        $status = $this->test ? 'validating' : 'processing';
+        $status = $this->test ? FlatBundle::STATUS_VALIDATING : FlatBundle::STATUS_ARCHIVING;
 
         $this->node->set('flat_bundle_status', $status);
         $this->node->save();
@@ -254,6 +261,16 @@ class Bundle extends SIP
                     break;
             }
 
+            // Deletion remains editable intent on the staging bundle. Apply it
+            // only to this temporary SIP copy, immediately before DoorKeeper
+            // is given the completed update CMDI.
+            if ($flat_type === 'update') {
+                $deleted = array_values(array_filter(explode(',', (string) $this->node->get('flat_deleted_resources')->value)));
+                if ($deleted) {
+                    $cmdi->stripResources($deleted);
+                }
+            }
+
             $cmdi->addResources($md_type, $directory, $fid);
         } catch (\CmdiHandlerException $exception) {
             throw new \IngestServiceException($exception->getMessage());
@@ -269,11 +286,38 @@ class Bundle extends SIP
         return TRUE;
     }
 
+    /**
+     * Preserve the existing Fedora ACL for file-only bundle updates.
+     *
+     * DoorKeeper still needs an owner profile while producing the update
+     * FOXML. Its Owner action can generate that profile from this properties
+     * file without requiring policy.n3 or creating replacement ACL streams.
+     */
+    function generatePolicy()
+    {
+        if ($this->node->get('flat_type')->value === 'update') {
+            $ownerFile = dirname($this->cmdiTarget) . '/owner.properties';
+            $owner = str_replace(
+                ["\\", "\r", "\n"],
+                ["\\\\", "\\r", "\\n"],
+                (string) $this->owner
+            );
+            if (file_put_contents($ownerFile, 'owner.user.name=' . $owner . PHP_EOL) === false) {
+                throw new \IngestServiceException('Unable to write the owner override for the bundle update');
+            }
+            $this->logging('Bundle update supplied no policy; retaining the existing Fedora ACL');
+            return TRUE;
+        }
+
+        return parent::generatePolicy();
+    }
+
     function finish()
     {
         $this->logging('Starting finish');
-        $this->removeFrozenZipDir();
-        $this->removeSipZip();
+        # Bag directory and zip retained for debugging.
+        #$this->removeFrozenZipDir();
+        #$this->removeSipZip();
         #$this->removeSwordBag();
 
         $this->createReport(TRUE);
@@ -283,6 +327,25 @@ class Bundle extends SIP
             $this->node->set('flat_bundle_status', 'valid');
             $this->node->save();
         } else {
+
+            // DoorKeeper has successfully created the replacement OBJ
+            // mementos. Activate only explicit restricted snapshots; kept
+            // versions inherit their current policy dynamically.
+            $versionAccess = json_decode((string) $this->node->get('flat_previous_version_access')->value, TRUE) ?: [];
+            $versionPolicies = \Drupal::service('flat_permissions.version_policy_repository');
+            foreach ($versionAccess as $fileFid => $entry) {
+                if (($entry['mode'] ?? 'keep') === 'keep' || empty($entry['memento_timestamp']) || empty($entry['policy'])) {
+                    continue;
+                }
+                $versionPolicies->save(
+                    (string) $fileFid,
+                    (string) $entry['memento_timestamp'],
+                    $entry['policy'],
+                    ($entry['mode'] ?? 'keep') === 'restrict' ? 'restricted' : 'kept',
+                    isset($entry['source_nid']) ? (int) $entry['source_nid'] : NULL,
+                    (int) $this->node->getOwnerId(),
+                );
+            }
 
             $file_system = \Drupal::service("file_system");
             $dir = $file_system->realpath($this->node->get('flat_location')->value);

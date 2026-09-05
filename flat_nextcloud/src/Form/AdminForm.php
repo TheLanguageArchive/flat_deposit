@@ -46,7 +46,7 @@ class AdminForm extends ConfigFormBase
         $form = [];
 
         $form['overview'] = array(
-            '#markup' => t('Configure local Nextcloud instance settings for user data upload. Nextcloud needs to run on the same server as this Drupal installation'),
+            '#markup' => t('Configure the Nextcloud container used for user data upload. After files are moved, FLAT connects to this container over SSH to run occ and synchronize the Nextcloud database.'),
             '#prefix' => '<p>',
             '#suffix' => '</p>',
         );
@@ -92,11 +92,19 @@ class AdminForm extends ConfigFormBase
             '#required' => TRUE,
         );
 
-        $form['root_dir'] = array(
+        $form['occ_ssh_command'] = array(
             '#type' => 'textfield',
-            '#title' => 'Nextcloud root directory',
-            '#description' => t('Nextcloud installation path'),
-            '#default_value' => $config->get('root_dir'),
+            '#title' => t('SSH command for Nextcloud'),
+            '#description' => t('The command up to and including the remote user and host. The default connects to the Nextcloud container supplied by the FLAT Docker stack.'),
+            '#default_value' => $config->get('occ_ssh_command') ?: '/usr/bin/ssh -i /etc/flat/ssh/id_nextcloud -o BatchMode=yes -o StrictHostKeyChecking=no -o ConnectTimeout=10 www-data@nextcloud',
+            '#required' => TRUE,
+        );
+
+        $form['occ_path'] = array(
+            '#type' => 'textfield',
+            '#title' => t('occ path inside Nextcloud'),
+            '#description' => t('Path to the occ script in the Nextcloud container.'),
+            '#default_value' => $config->get('occ_path') ?: '/var/www/html/occ',
             '#required' => TRUE,
         );
 
@@ -140,8 +148,9 @@ class AdminForm extends ConfigFormBase
             ->set('admin_pass', $admin_pass)
             ->set('schema', $form_state->getValue('schema'))
             ->set('host', $form_state->getValue('host'))
-            ->set('root_dir', $form_state->getValue('root_dir'))
             ->set('data_dir', $form_state->getValue('data_dir'))
+            ->set('occ_ssh_command', $form_state->getValue('occ_ssh_command'))
+            ->set('occ_path', $form_state->getValue('occ_path'))
             ->save();
 
         parent::submitForm($form, $form_state);
@@ -177,4 +186,3 @@ class AdminForm extends ConfigFormBase
         }
     }
 }
-

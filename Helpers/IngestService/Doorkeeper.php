@@ -152,6 +152,27 @@ $config = \Drupal::config('flat_deposit.settings')->get('flat_deposit_doorkeeper
         return $return;
     }
 
+    /**
+     * Performs one non-blocking DoorKeeper status request.
+     *
+     * @return array{code: int, body: string}
+     */
+    public function getStatusResponse($sipId): array
+    {
+        $config = \Drupal::config('flat_deposit.settings')->get('flat_deposit_doorkeeper');
+        $ch = curl_init();
+        curl_setopt($ch, CURLOPT_URL, $config['url'] . $sipId);
+        curl_setopt($ch, CURLOPT_PORT, $config['port']);
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_HTTPAUTH, CURLAUTH_BASIC);
+        curl_setopt($ch, CURLOPT_USERPWD, $this->getUserPwd($config));
+        $body = curl_exec($ch);
+        $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+
+        return ['code' => $code, 'body' => $body === false ? '' : (string) $body];
+    }
+
 
     /**
      * Method requesting every 10 seconds doorkeeper status

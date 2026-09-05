@@ -51,8 +51,14 @@ class IngestClient
         return $retValue;
     }
 
-}
+    /**
+     * Prepares and submits a SIP, returning before DoorKeeper completes it.
+     */
+    public function requestSipDispatch($info = []){
+        return $this->IngestFactory->RequestSipDispatch($this->sipConcrete, $info);
+    }
 
+}
 
 
 

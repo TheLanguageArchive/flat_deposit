@@ -6,7 +6,7 @@ system.admin_config_flat:
   weight: 100
 
 flat_deposit.admin_settings_form:  
-  title: 'FLAT Deposit configuration'  
+  title: 'FLAT Deposit'  
   route_name: flat_deposit.admin_settings_form  
   description: 'FLAT Deposit configuration'  
   parent: system.admin_config_flat

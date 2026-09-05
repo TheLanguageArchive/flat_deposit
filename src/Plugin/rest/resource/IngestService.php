@@ -18,8 +18,8 @@ use Drupal\flat_deposit\Access\DepositWriteAccessTrait;
  * id = "ingest_service",
  * label = @Translation("Ingest Service"),
  *   uri_paths = {
- *     "canonical" = "/api/flat_deposit/ingest",
- *     "create" = "/api/flat_deposit/ingest",
+ *     "canonical" = "/api/deposit/ingest",
+ *     "create" = "/api/deposit/ingest",
  *   }
  * )
  */
@@ -101,11 +101,11 @@ class IngestService extends ResourceBase
         // bundle under the right collection.
         $collection_node = $node->get('flat_parent')->entity;
         $collection_fid = '';
-        if ($collection_node && $collection_node->hasField('field_pid') && !$collection_node->get('field_pid')->isEmpty()) {
-            $collection_fid = $collection_node->get('field_pid')->value;
+        if ($collection_node && $collection_node->hasField('field_fid') && !$collection_node->get('field_fid')->isEmpty()) {
+            $collection_fid = $collection_node->get('field_fid')->value;
         }
         if (!$collection_fid) {
-            return new \Drupal\rest\ResourceResponse(['error' => 'Parent collection has no PID (field_pid); cannot determine IsPartOf target'], 400);
+            return new \Drupal\rest\ResourceResponse(['error' => 'Parent collection has no Fedora identifier (field_fid); cannot determine IsPartOf target'], 400);
         }
 
         // instantiate client

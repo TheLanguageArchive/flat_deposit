@@ -25,7 +25,8 @@ class Collection extends SIP
      *
      * 'content_type': as this variant is also used for updating bundle metadata, we need to know the content type.
      *
-     * 'policy': which policy (ACL) to generate; either
+     * 'policy': optional policy (ACL) to generate. When omitted during an
+     * update, the existing Fedora policy is retained.
      *
      * 'fid': whether the ingest fid is already known
      *
@@ -41,8 +42,6 @@ class Collection extends SIP
         $required = array(
             'content_type',
             'fid',
-            'policy',
-            'visibility',
         );
 
         if (!isset($info['fid'])) {
@@ -162,12 +161,41 @@ class Collection extends SIP
         return TRUE;
     }
 
+    /**
+     * Generates an ACL only when the caller explicitly supplies one.
+     *
+     * Collection metadata updates deliberately omit policy and visibility so
+     * the SIP contains no policy.n3 and DoorKeeper leaves the existing Fedora
+     * ACL untouched. DoorKeeper still needs an owner profile to create the
+     * update FOXML, so write its supported owner override alongside the CMDI.
+     * New collections supply a policy and retain normal policy generation.
+     */
+    function generatePolicy()
+    {
+        if (!array_key_exists('policy', $this->info)) {
+            $ownerFile = dirname($this->cmdiTarget) . '/owner.properties';
+            $owner = str_replace(
+                ["\\", "\r", "\n"],
+                ["\\\\", "\\r", "\\n"],
+                (string) $this->owner
+            );
+            if (file_put_contents($ownerFile, 'owner.user.name=' . $owner . PHP_EOL) === false) {
+                throw new \IngestServiceException('Unable to write the owner override for the collection update');
+            }
+            $this->logging('No policy supplied; retaining the existing Fedora ACL');
+            return TRUE;
+        }
+
+        return parent::generatePolicy();
+    }
+
     function finish()
     {
 
         $this->logging('Starting finish');
-        $this->removeFrozenZipDir();
-        $this->removeSipZip();
+        # Bag directory and zip retained for debugging.
+        #$this->removeFrozenZipDir();
+        #$this->removeSipZip();
         #$this->removeSwordBag();
         /*
 

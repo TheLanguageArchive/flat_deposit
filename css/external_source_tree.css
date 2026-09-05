@@ -78,9 +78,66 @@
 }
 
 .external-source-tree__icon {
-  width: 1rem;
-  height: 0.75rem;
-  border-radius: 0.1rem;
-  background: #6f7f91;
-  box-shadow: 0 -0.22rem 0 -0.08rem #6f7f91;
+  display: inline-flex;
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  align-items: center;
+}
+
+.external-source-tree__icon svg {
+  width: 18px !important;
+  height: 18px !important;
+}
+
+body.dark-mode .external-source-tree,
+html[data-bs-theme='dark'] .external-source-tree {
+  border-color: #4b5563;
+  background: #242424;
+  color: #e2e8f0;
+}
+
+body.dark-mode .external-source-tree__line:hover,
+html[data-bs-theme='dark'] .external-source-tree__line:hover {
+  background: #303030;
+}
+
+body.dark-mode .external-source-tree__folder.is-selected,
+html[data-bs-theme='dark'] .external-source-tree__folder.is-selected {
+  background: #0c4a6e;
+  color: #bae6fd;
+}
+
+body.dark-mode .external-source-tree__icon,
+html[data-bs-theme='dark'] .external-source-tree__icon {
+  color: inherit;
+}
+
+/* Browser-native file inputs do not inherit the form's dark surface. Style
+ * both the filename area and its button for new and update bundle forms. */
+body.dark-mode form.flat-bundle-form input[type='file'],
+html[data-bs-theme='dark'] form.flat-bundle-form input[type='file'] {
+  color-scheme: dark;
+  border: 1px solid #4b5563;
+  border-radius: 0.375rem;
+  background: #2d2d2d;
+  color: #f5f5f5;
+}
+
+body.dark-mode form.flat-bundle-form input[type='file']::file-selector-button,
+html[data-bs-theme='dark'] form.flat-bundle-form input[type='file']::file-selector-button {
+  margin-right: .75rem;
+  border: 0;
+  border-right: 1px solid #4b5563;
+  background: #3b3b3b;
+  color: #f5f5f5;
+}
+
+body.dark-mode form.flat-bundle-form input[type='file']::-webkit-file-upload-button,
+html[data-bs-theme='dark'] form.flat-bundle-form input[type='file']::-webkit-file-upload-button {
+  margin-right: .75rem;
+  border: 0;
+  border-right: 1px solid #4b5563;
+  background: #3b3b3b;
+  color: #f5f5f5;
 }

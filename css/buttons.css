@@ -1,10 +1,118 @@
 /* FLAT Deposit controls use the same visual language and colour tokens as FLAT Browser. */
+:root {
+  --fb-gray-100: #f3f4f6;
+  --fb-gray-200: #e5e7eb;
+  --fb-gray-300: #d1d5db;
+  --fb-gray-400: #9ca3af;
+  --fb-gray-800: #1f2937;
+  --fb-gray-900: #111827;
+  --fb-text-main: #111827;
+  --fb-accent: #084c7c;
+  --fb-accent-hover: #07426e;
+  --fb-accent-subtle: #e6ecf4;
+}
+
+body.dark-mode {
+  --fb-gray-100: #262626;
+  --fb-gray-200: #2d2d2d;
+  --fb-gray-300: #404040;
+  --fb-gray-400: #525252;
+  --fb-gray-800: #f5f5f5;
+  --fb-gray-900: #ffffff;
+  --fb-text-main: #f5f5f5;
+  --fb-accent: #38bdf8;
+  --fb-accent-hover: #7dd3fc;
+  --fb-accent-subtle: #171717;
+}
 .flat-deposit-button-wrap {
   position: relative;
   display: inline-flex;
   align-items: center;
   margin: 0 0.45rem 0.45rem 0;
   vertical-align: middle;
+}
+
+/* Form API keeps several AJAX trigger buttons hidden and activates them from
+ * the visible preset UI. Their decorated wrappers must be hidden as well, or
+ * the wrapper SVG remains behind as a stray recycle/spinner icon. */
+.flat-deposit-button-wrap:has(> .flat-deposit-button.hide) {
+  display: none !important;
+}
+
+/* Separate multivalue field actions from the input group they modify. */
+#flat_cmdi_form_wrapper #template-form .flat-deposit-button-wrap:has(> button[value^="Add "]),
+#flat_cmdi_form_wrapper #template-form .flat-deposit-button-wrap:has(> button[value^="Remove "]),
+#flat_cmdi_form_wrapper #template-form .flat-deposit-button-wrap:has(> button[value^="Delete "]) {
+  margin-top: .5rem;
+}
+
+/* CMDI repeaters use Add/Remove actions, not final form submission. Give them
+ * distinct affirmative/destructive colours; the form's Submit button remains
+ * the sole primary (blue) action. */
+#flat_cmdi_form_wrapper #template-form .flat-deposit-button-wrap:has(> button[value^="Add "]) > .flat-deposit-button {
+  border-color: #86c99a !important;
+  background: #eaf7ee !important;
+  color: #166534 !important;
+}
+
+#flat_cmdi_form_wrapper #template-form .flat-deposit-button-wrap:has(> button[value^="Add "]) > .flat-deposit-button:hover,
+#flat_cmdi_form_wrapper #template-form .flat-deposit-button-wrap:has(> button[value^="Add "]) > .flat-deposit-button:focus-visible {
+  border-color: #4b9b65 !important;
+  background: #dcf2e2 !important;
+  color: #14532d !important;
+}
+
+#flat_cmdi_form_wrapper #template-form .flat-deposit-button-wrap:has(> button[value="Delete"]),
+#flat_cmdi_form_wrapper #template-form .flat-deposit-button-wrap:has(> button[value^="Delete "]),
+#flat_cmdi_form_wrapper #template-form .flat-deposit-button-wrap:has(> button[value="Remove"]),
+#flat_cmdi_form_wrapper #template-form .flat-deposit-button-wrap:has(> button[value^="Remove "]) {
+  --flat-cmdi-action-border: #fecaca;
+  --flat-cmdi-action-background: #fef2f2;
+  --flat-cmdi-action-text: #b91c1c;
+}
+
+#flat_cmdi_form_wrapper #template-form .flat-deposit-button-wrap:has(> button[value="Delete"]) > .flat-deposit-button,
+#flat_cmdi_form_wrapper #template-form .flat-deposit-button-wrap:has(> button[value^="Delete "]) > .flat-deposit-button,
+#flat_cmdi_form_wrapper #template-form .flat-deposit-button-wrap:has(> button[value="Remove"]) > .flat-deposit-button,
+#flat_cmdi_form_wrapper #template-form .flat-deposit-button-wrap:has(> button[value^="Remove "]) > .flat-deposit-button {
+  border-color: var(--flat-cmdi-action-border) !important;
+  background: var(--flat-cmdi-action-background) !important;
+  color: var(--flat-cmdi-action-text) !important;
+}
+
+#flat_cmdi_form_wrapper #template-form .flat-deposit-button-wrap:has(> button[value="Delete"]) > .flat-deposit-button:hover,
+#flat_cmdi_form_wrapper #template-form .flat-deposit-button-wrap:has(> button[value^="Delete "]) > .flat-deposit-button:hover,
+#flat_cmdi_form_wrapper #template-form .flat-deposit-button-wrap:has(> button[value="Remove"]) > .flat-deposit-button:hover,
+#flat_cmdi_form_wrapper #template-form .flat-deposit-button-wrap:has(> button[value^="Remove "]) > .flat-deposit-button:hover,
+#flat_cmdi_form_wrapper #template-form .flat-deposit-button-wrap:has(> button[value="Delete"]) > .flat-deposit-button:focus-visible,
+#flat_cmdi_form_wrapper #template-form .flat-deposit-button-wrap:has(> button[value^="Delete "]) > .flat-deposit-button:focus-visible,
+#flat_cmdi_form_wrapper #template-form .flat-deposit-button-wrap:has(> button[value="Remove"]) > .flat-deposit-button:focus-visible,
+#flat_cmdi_form_wrapper #template-form .flat-deposit-button-wrap:has(> button[value^="Remove "]) > .flat-deposit-button:focus-visible {
+  border-color: #ef4444 !important;
+  background: #fee2e2 !important;
+  color: #991b1b !important;
+}
+
+body.dark-mode #flat_cmdi_form_wrapper #template-form .flat-deposit-button-wrap:has(> button[value^="Add "]) > .flat-deposit-button {
+  border-color: #3c8c56 !important;
+  background: #193526 !important;
+  color: #bbf7d0 !important;
+}
+
+body.dark-mode #flat_cmdi_form_wrapper #template-form .flat-deposit-button-wrap:has(> button[value^="Add "]) > .flat-deposit-button:hover,
+body.dark-mode #flat_cmdi_form_wrapper #template-form .flat-deposit-button-wrap:has(> button[value^="Add "]) > .flat-deposit-button:focus-visible {
+  border-color: #5dbb78 !important;
+  background: #214731 !important;
+  color: #dcfce7 !important;
+}
+
+body.dark-mode #flat_cmdi_form_wrapper #template-form .flat-deposit-button-wrap:has(> button[value="Delete"]) > .flat-deposit-button,
+body.dark-mode #flat_cmdi_form_wrapper #template-form .flat-deposit-button-wrap:has(> button[value^="Delete "]) > .flat-deposit-button,
+body.dark-mode #flat_cmdi_form_wrapper #template-form .flat-deposit-button-wrap:has(> button[value="Remove"]) > .flat-deposit-button,
+body.dark-mode #flat_cmdi_form_wrapper #template-form .flat-deposit-button-wrap:has(> button[value^="Remove "]) > .flat-deposit-button {
+  border-color: #a74646 !important;
+  background: #3b1d22 !important;
+  color: #fecaca !important;
 }
 
 .flat-deposit-button-wrap > .flat-deposit-button__icon {
@@ -93,6 +201,18 @@
   cursor: not-allowed;
 }
 
+.flat-deposit-button-wrap > .flat-deposit-button:disabled,
+.flat-deposit-button-wrap > .flat-deposit-button:disabled:hover,
+.flat-deposit-button-wrap > .flat-deposit-button:disabled:focus,
+.flat-deposit-button-wrap > .flat-deposit-button:disabled:focus-visible {
+  border-color: var(--fb-gray-300, #d1d5db) !important;
+  background: var(--fb-gray-100, #f3f4f6) !important;
+  color: var(--fb-gray-500, #6b7280) !important;
+  box-shadow: none !important;
+  opacity: 1 !important;
+  outline: none !important;
+}
+
 /*
  * The site theme's flat_browser_overrides.css resets padding via
  * "#flat_cmdi_form_wrapper button" / "#flat_cmdi_form_wrapper .btn", both ID
@@ -104,20 +224,183 @@
   padding: 8px 16px 8px 38px !important;
 }
 
-.flat-deposit-bundle-status {
-  --bundle-status-color: var(--fb-accent, #084c7c);
+/* Card layout wrapper */
+.card {
+  background: var(--fb-bg-main, #ffffff);
+  border: 1px solid var(--fb-border, #e2e8f0);
+  border-radius: 10px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  padding: 18px;
+  margin-bottom: 20px;
+}
+
+/* CMDI cards already receive their content spacing from .fieldset-wrapper.
+ * Remove the generic card padding here to avoid a doubled 18px + 16px inset. */
+#flat_cmdi_form_wrapper #template-form fieldset.card {
+  padding: 0;
+}
+
+/* Nested CMDI cards inherit the top-level card's 32px top margin. The parent
+ * wrapper already supplies their inset, so that extra gap is redundant. */
+#flat_cmdi_form_wrapper #template-form fieldset.card fieldset.card {
+  margin-top: 0;
+}
+
+/* Keep card headers at the standard 41px height. Preset controls are icon-only,
+ * so their 16px SVGs fit comfortably in a compact 24px control. */
+#flat_cmdi_form_wrapper #template-form fieldset.card > .card-header .actions .flat-deposit-button {
+  width: 24px;
+  min-width: 24px;
+  max-width: 24px;
+  min-height: 24px;
+  height: 24px;
+  padding: 0 !important;
+  border-radius: 5px !important;
+}
+
+#flat_cmdi_form_wrapper #template-form fieldset.card > .card-header .actions {
+  align-items: center;
+  height: 24px;
+  line-height: 24px;
+}
+
+#flat_cmdi_form_wrapper #template-form fieldset.card > .card-header .actions .flat-cmdi-preset-load-select {
+  width: 24px !important;
+  min-width: 24px !important;
+  max-width: 24px !important;
+  height: 24px !important;
+  min-height: 24px !important;
+  background-size: 16px !important;
+}
+
+#flat_cmdi_form_wrapper #template-form fieldset.card > .card-header .actions .flat-cmdi-preset-load-control {
   display: flex;
   align-items: center;
-  gap: 12px;
-  width: fit-content;
-  min-width: 220px;
-  margin: 0 0 18px;
-  padding: 9px 14px 9px 10px;
-  border: 1px solid color-mix(in srgb, var(--bundle-status-color) 35%, white);
+  height: 24px;
+  min-height: 0;
+  /* Align the actual control with the Save button, whose sub-pixel baseline
+   * would otherwise leave this wrapper visibly one pixel high. */
+  top: 1px;
+  line-height: 24px;
+}
+
+#flat_cmdi_form_wrapper #template-form fieldset.card > .card-header .actions .flat-cmdi-preset-load-select {
+  display: block !important;
+  vertical-align: top;
+}
+
+.card-title {
+  font-size: 16px;
+  font-weight: 600;
+  margin: 0 0 12px;
+  border-bottom: 1px solid var(--fb-border, #e2e8f0);
+  padding-bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--fb-text-main, #111827);
+}
+
+.card-title .icon-svg {
+  width: 18px;
+  height: 18px;
+  stroke: currentColor;
+  stroke-width: 2;
+  fill: none;
+}
+
+.table-wrap {
+  border: 1px solid var(--fb-border, #e2e8f0);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.table-wrap table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.table-wrap th,
+.table-wrap td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--fb-border, #e2e8f0);
+  vertical-align: middle;
+}
+
+.table-wrap tr:last-child td {
+  border-bottom: 0;
+}
+
+.table-wrap th {
+  background: var(--fb-gray-50, #f8fafc);
+  font-weight: 700;
+  font-size: 11.5px;
+  color: var(--fb-text-muted, #475569);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.file-type-note {
+  color: var(--fb-text-muted, #64748b);
+  font-size: 11.5px;
+}
+
+/* Staging Actions Layout */
+body form#bundle-actions-block-form .form-actions,
+body form#flat_bundle_update_resources_form .form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 20px;
+  padding: 12px 14px;
+  background: var(--fb-gray-50, #f8fafc);
+  border: 1px solid var(--fb-border, #e2e8f0);
+  border-radius: 8px;
+}
+
+body form#bundle-actions-block-form .form-actions .flat-deposit-button-wrap,
+body form#flat_bundle_update_resources_form .form-actions .flat-deposit-button-wrap {
+  margin: 0;
+}
+
+body form#bundle-actions-block-form .form-actions .flat-deposit-button-wrap--danger {
+  margin-left: auto;
+}
+
+#form-actions-note {
+  flex-basis: 100%;
+  margin-top: 12px;
+  color: var(--fb-text-muted, #6b7280);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+/* Redefine Status Card to match proposed-bundle-view */
+.flat-deposit-bundle-status {
+  position: relative;
+  overflow: hidden;
+  background: var(--fb-bg-main, #ffffff);
+  border: 1px solid var(--fb-border, #e2e8f0);
   border-radius: 10px;
-  background: color-mix(in srgb, var(--bundle-status-color) 7%, white);
-  color: var(--bundle-status-color);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  padding: 16px 20px 16px 24px;
+  margin-bottom: 20px;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  width: 100%;
+}
+
+.flat-deposit-bundle-status::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: var(--bundle-status-color, var(--fb-accent, #084c7c));
 }
 
 .flat-deposit-bundle-status__illustration {
@@ -150,40 +433,81 @@
 .flat-deposit-bundle-status__copy {
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  line-height: 1.2;
+  gap: 2px;
+  line-height: 1.4;
 }
 
 .flat-deposit-bundle-status__eyebrow {
-  color: var(--fb-text-muted, #6b7280);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
+  display: block;
+  font-size: 10.5px;
   text-transform: uppercase;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  color: var(--fb-text-muted, #64748b);
+  margin-bottom: 2px;
 }
 
-.flat-deposit-bundle-status__copy strong {
+.flat-deposit-bundle-status__title {
+  font-size: 18px;
+  font-weight: 700;
   color: var(--bundle-status-color);
-  font-size: 15px;
-  font-weight: 650;
+  margin: 0 0 2px;
+}
+
+.flat-deposit-bundle-status__desc {
+  font-size: 12.5px;
+  color: var(--fb-text-muted, #475569);
+  margin: 0;
+  line-height: 1.45;
 }
 
 .flat-deposit-bundle-status--open {
-  --bundle-status-color: var(--fb-accent, #084c7c);
+  --bundle-status-color: var(--fb-accent, #0284c7);
+  background: var(--fb-accent-soft, #f0f9ff);
+  border-color: var(--fb-accent-border, #bae6fd);
 }
 
 .flat-deposit-bundle-status--valid {
-  --bundle-status-color: #166534;
+  --bundle-status-color: var(--fb-green, #10b981);
+  background: var(--fb-green-soft, #ecfdf5);
+  border-color: var(--fb-green-border, #a7f3d0);
 }
 
 .flat-deposit-bundle-status--failed,
 .flat-deposit-bundle-status--archive_failed {
-  --bundle-status-color: #b91c1c;
+  --bundle-status-color: var(--fb-red, #ef4444);
+  background: var(--fb-red-soft, #fef2f2);
+  border-color: var(--fb-red-border, #fca5a5);
 }
 
 .flat-deposit-bundle-status--validating,
-.flat-deposit-bundle-status--processing {
-  --bundle-status-color: #92400e;
+.flat-deposit-bundle-status--processing,
+.flat-deposit-bundle-status--archiving {
+  --bundle-status-color: var(--fb-amber, #f59e0b);
+  background: var(--fb-amber-soft, #fffbeb);
+  border-color: var(--fb-amber-border, #fde68a);
+}
+
+.context-meta {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-top: 8px;
+}
+
+.meta-tag {
+  background: var(--fb-gray-100, #f1f5f9);
+  border: 1px solid var(--fb-border, #e2e8f0);
+  padding: 3px 12px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--fb-text-muted, #64748b);
+  display: inline-block;
+}
+
+.meta-tag strong {
+  color: var(--fb-text-main, #0f172a);
 }
 
 body.dark-mode .flat-deposit-button-wrap > .flat-deposit-button--danger {
@@ -235,22 +559,64 @@ body.dark-mode .flat-deposit-button-wrap > .flat-deposit-button--danger:focus-vi
   color: #fee2e2 !important;
 }
 
+body.dark-mode .card,
 body.dark-mode .flat-deposit-bundle-status {
-  border-color: color-mix(in srgb, var(--bundle-status-color) 55%, #525252);
-  background: color-mix(in srgb, var(--bundle-status-color) 16%, #242424);
+  background: #242424;
+  border-color: #3b3b3b;
+}
+
+body.dark-mode .card-title {
+  border-bottom-color: #3b3b3b;
+}
+
+body.dark-mode .meta-tag {
+  background: #2d2d2d;
+  border-color: #3b3b3b;
+}
+
+body.dark-mode .table-wrap {
+  border-color: #3b3b3b;
+}
+
+body.dark-mode .table-wrap th {
+  background: #1d1d1d;
+  color: #a0aec0;
+}
+
+body.dark-mode .table-wrap td {
+  border-bottom-color: #2d2d2d;
+}
+
+body.dark-mode form#bundle-actions-block-form .form-actions,
+body.dark-mode form#flat_bundle_update_resources_form .form-actions {
+  background: #1d1d1d;
+  border-color: #3b3b3b;
+}
+
+body.dark-mode .flat-deposit-bundle-status--open {
+  background: color-mix(in srgb, #0284c7 15%, #242424);
+  border-color: color-mix(in srgb, #0284c7 35%, #242424);
 }
 
 body.dark-mode .flat-deposit-bundle-status--valid {
   --bundle-status-color: #86efac;
+  background: color-mix(in srgb, #10b981 15%, #242424);
+  border-color: color-mix(in srgb, #10b981 35%, #242424);
 }
 
-body.dark-mode .flat-deposit-bundle-status--failed {
+body.dark-mode .flat-deposit-bundle-status--failed,
+body.dark-mode .flat-deposit-bundle-status--archive_failed {
   --bundle-status-color: #fca5a5;
+  background: color-mix(in srgb, #ef4444 15%, #242424);
+  border-color: color-mix(in srgb, #ef4444 35%, #242424);
 }
 
 body.dark-mode .flat-deposit-bundle-status--validating,
-body.dark-mode .flat-deposit-bundle-status--processing {
+body.dark-mode .flat-deposit-bundle-status--processing,
+body.dark-mode .flat-deposit-bundle-status--archiving {
   --bundle-status-color: #fcd34d;
+  background: color-mix(in srgb, #f59e0b 15%, #242424);
+  border-color: color-mix(in srgb, #f59e0b 35%, #242424);
 }
 
 body.dark-mode .bundle-box__badge {
@@ -342,7 +708,36 @@ body form#bundle-actions-block-form button#edit-delete-bundle.flat-deposit-butto
   border-color: var(--fb-gray-300, #d1d5db) !important;
   background: var(--fb-gray-100, #f3f4f6) !important;
   color: var(--fb-gray-500, #6b7280) !important;
+  box-shadow: none !important;
   opacity: 1 !important;
+}
+
+body form#bundle-actions-block-form button#edit-enter-metadata.flat-deposit-button:disabled:hover,
+body form#bundle-actions-block-form button#edit-edit-metadata.flat-deposit-button:disabled:hover,
+body form#bundle-actions-block-form button#edit-validate-bundle.flat-deposit-button:disabled:hover,
+body form#bundle-actions-block-form button#edit-reopen-bundle.flat-deposit-button:disabled:hover,
+body form#bundle-actions-block-form button#edit-archive-bundle.flat-deposit-button:disabled:hover,
+body form#bundle-actions-block-form button#edit-edit-bundle.flat-deposit-button:disabled:hover,
+body form#bundle-actions-block-form button#edit-delete-bundle.flat-deposit-button:disabled:hover,
+body form#bundle-actions-block-form button#edit-enter-metadata.flat-deposit-button:disabled:focus,
+body form#bundle-actions-block-form button#edit-edit-metadata.flat-deposit-button:disabled:focus,
+body form#bundle-actions-block-form button#edit-validate-bundle.flat-deposit-button:disabled:focus,
+body form#bundle-actions-block-form button#edit-reopen-bundle.flat-deposit-button:disabled:focus,
+body form#bundle-actions-block-form button#edit-archive-bundle.flat-deposit-button:disabled:focus,
+body form#bundle-actions-block-form button#edit-edit-bundle.flat-deposit-button:disabled:focus,
+body form#bundle-actions-block-form button#edit-delete-bundle.flat-deposit-button:disabled:focus,
+body form#bundle-actions-block-form button#edit-enter-metadata.flat-deposit-button:disabled:focus-visible,
+body form#bundle-actions-block-form button#edit-edit-metadata.flat-deposit-button:disabled:focus-visible,
+body form#bundle-actions-block-form button#edit-validate-bundle.flat-deposit-button:disabled:focus-visible,
+body form#bundle-actions-block-form button#edit-reopen-bundle.flat-deposit-button:disabled:focus-visible,
+body form#bundle-actions-block-form button#edit-archive-bundle.flat-deposit-button:disabled:focus-visible,
+body form#bundle-actions-block-form button#edit-edit-bundle.flat-deposit-button:disabled:focus-visible,
+body form#bundle-actions-block-form button#edit-delete-bundle.flat-deposit-button:disabled:focus-visible {
+  border-color: var(--fb-gray-300, #d1d5db) !important;
+  background: var(--fb-gray-100, #f3f4f6) !important;
+  color: var(--fb-gray-500, #6b7280) !important;
+  box-shadow: none !important;
+  outline: none !important;
 }
 
 body form#bundle-actions-block-form button#edit-enter-metadata.flat-deposit-button::before,
@@ -439,4 +834,948 @@ body.dark-mode .flat-deposit-button-wrap:has(> button.flat-deposit-button--next)
 body.dark-mode .flat-deposit-resource__icon {
   --icon-bg: #fff;
   --icon-paper: #94a3b8;
+}
+
+/* ============================================================
+   Form page header  (matches .header-bar in the mockups)
+   ============================================================ */
+.flat-deposit-form-header {
+  margin-bottom: 20px;
+}
+
+.flat-deposit-form-header h1,
+.flat-deposit-form-title {
+  font-size: 24px;
+  font-weight: 700;
+  margin: 0 0 4px;
+  color: var(--fb-text-main, #0f172a);
+  line-height: 1.2;
+}
+
+.flat-deposit-form-subtitle {
+  margin: 0;
+  color: var(--fb-text-muted, #64748b);
+  font-size: 13px;
+}
+
+/* Header bar with right-side badge (used on update-bundle staging) */
+.flat-deposit-form-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+/* "UPDATE MODE" style badge */
+.flat-deposit-status-badge {
+  flex-shrink: 0;
+  background: var(--fb-accent-subtle, #e6ecf4);
+  color: var(--fb-accent, #084c7c);
+  border: 1px solid color-mix(in srgb, var(--fb-accent, #084c7c) 30%, transparent);
+  padding: 3px 10px;
+  border-radius: 5px;
+  font-weight: 700;
+  font-size: 11px;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  align-self: center;
+}
+
+body.dark-mode .flat-deposit-status-badge {
+  background: #173244;
+  color: #bae6fd;
+  border-color: #38bdf8;
+}
+
+/* ============================================================
+   Form actions panel  (matches .actions-panel in the mockups)
+   ============================================================ */
+.flat-deposit-actions-panel {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--fb-border, #e2e8f0);
+}
+
+/* Drupal wraps submit controls in a nested .form-actions element. Remove its
+ * default block spacing so it participates in the same centered action row as
+ * the cancel link. */
+.flat-deposit-actions-panel > .form-actions {
+  display: flex;
+  align-items: center;
+  align-self: center !important;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+}
+
+.flat-deposit-actions-panel .flat-deposit-button-wrap {
+  margin: 0;
+}
+
+/* ============================================================
+   Add Collection / Add Bundle form rhythm
+   ------------------------------------------------------------
+   Drupal adds .mb-3 to nearly every wrapper. These rules establish a
+   stronger hierarchy: the form header, ordinary fields, grouped fieldsets,
+   and the final action row each get their own visual breathing room.
+   ============================================================ */
+#flat_cmdi_form_wrapper > form.flat-collection-add-form,
+#flat_cmdi_form_wrapper > form.flat-collection-update-form,
+#flat_cmdi_form_wrapper > form.flat-bundle-form {
+  max-width: 58rem;
+  margin: 0;
+  color: var(--flat-color-text, #111827);
+}
+
+#flat_cmdi_form_wrapper form.flat-collection-add-form .flat-deposit-form-header,
+#flat_cmdi_form_wrapper form.flat-collection-update-form .flat-deposit-form-header,
+#flat_cmdi_form_wrapper form.flat-bundle-form .flat-deposit-form-header {
+  margin-bottom: 1.75rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--flat-color-border, #e5e7eb);
+}
+
+#flat_cmdi_form_wrapper form.flat-collection-add-form > .form-item,
+#flat_cmdi_form_wrapper form.flat-collection-add-form > .form-wrapper,
+#flat_cmdi_form_wrapper form.flat-bundle-form > .field--type-string,
+#flat_cmdi_form_wrapper form.flat-bundle-form > .field--type-entity-reference,
+#flat_cmdi_form_wrapper form.flat-bundle-form > .field--type-list-string,
+#flat_cmdi_form_wrapper form.flat-bundle-form > .field--type-file {
+  margin-bottom: 1.25rem !important;
+}
+
+#flat_cmdi_form_wrapper form.flat-collection-add-form > h1 {
+  margin: 0 0 1.75rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--flat-color-border, #e5e7eb);
+  color: var(--flat-color-text, #111827);
+  font-size: 1.5rem;
+  line-height: 1.2;
+}
+
+#flat_cmdi_form_wrapper form.flat-collection-add-form > .form-item-owner,
+#flat_cmdi_form_wrapper form.flat-collection-add-form > .form-item-namespace-toggle {
+  margin-bottom: 0.75rem !important;
+}
+
+#flat_cmdi_form_wrapper form.flat-collection-add-form > .form-item-namespace,
+#flat_cmdi_form_wrapper form.flat-collection-add-form > .form-item-select-profile-name,
+#flat_cmdi_form_wrapper form.flat-collection-add-form > .form-item-select-policy,
+#flat_cmdi_form_wrapper form.flat-collection-add-form > .form-item-visibility {
+  margin-bottom: 1.5rem !important;
+}
+
+#flat_cmdi_form_wrapper form.flat-collection-add-form > .form-item-select-profile-name,
+#flat_cmdi_form_wrapper form.flat-collection-add-form > .form-item-select-policy {
+  padding-top: 0.25rem;
+}
+
+#flat_cmdi_form_wrapper form.flat-collection-add-form .description,
+#flat_cmdi_form_wrapper form.flat-bundle-form .description {
+  display: block;
+  margin-top: 0.5rem;
+  line-height: 1.45;
+}
+
+#flat_cmdi_form_wrapper form.flat-bundle-form > fieldset.card {
+  margin-top: 1.75rem;
+  margin-bottom: 1.5rem;
+  padding: 0;
+  overflow: hidden;
+  border-color: var(--flat-color-border, #e5e7eb);
+  border-radius: var(--flat-radius-card, 8px);
+}
+
+#flat_cmdi_form_wrapper form.flat-bundle-form > fieldset.card > .card-header,
+#flat_cmdi_form_wrapper form.flat-bundle-form > fieldset.card > .fieldset-wrapper {
+  padding: 1rem 1.25rem;
+}
+
+#flat_cmdi_form_wrapper form.flat-bundle-form > fieldset.card > .card-header {
+  border-bottom: 1px solid var(--flat-color-border, #e5e7eb);
+  background: var(--flat-color-surface-subtle, #f9fafb);
+  color: var(--flat-color-text, #111827);
+  font-weight: 600;
+}
+
+#flat_cmdi_form_wrapper form.flat-bundle-form > fieldset.card fieldset.card {
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  border-color: var(--flat-color-border, #e5e7eb);
+  border-radius: var(--flat-radius-control, 8px);
+  background: var(--flat-color-surface-subtle, #f9fafb);
+}
+
+#flat_cmdi_form_wrapper form.flat-bundle-form > fieldset.card fieldset.card > .card-header {
+  margin: -0.75rem -1rem 0.75rem;
+  padding: 0.65rem 1rem;
+  border-bottom: 1px solid var(--flat-color-border, #e5e7eb);
+  background: transparent;
+}
+
+#flat_cmdi_form_wrapper form.flat-bundle-form .flat-deposit-actions-panel {
+  margin-top: 2rem;
+  padding-top: 1rem;
+}
+
+body.dark-mode #flat_cmdi_form_wrapper form.flat-collection-add-form .flat-deposit-form-header,
+body.dark-mode #flat_cmdi_form_wrapper form.flat-bundle-form .flat-deposit-form-header,
+body.dark-mode #flat_cmdi_form_wrapper form.flat-bundle-form > fieldset.card,
+body.dark-mode #flat_cmdi_form_wrapper form.flat-bundle-form > fieldset.card fieldset.card {
+  border-color: var(--flat-color-border, #2d2d2d);
+}
+
+body.dark-mode #flat_cmdi_form_wrapper form.flat-bundle-form > fieldset.card > .card-header {
+  background: var(--flat-color-surface-subtle, #1e1e1e);
+  border-bottom-color: var(--flat-color-border, #2d2d2d);
+}
+
+/* The embedded Add Bundle form is not placed inside the CMDI wrapper, so keep
+ * the same rhythm selectors valid for both embedded form variants. */
+form.flat-collection-add-form,
+form.flat-collection-update-form,
+form.flat-bundle-update-resources-form,
+form.flat-bundle-form {
+  max-width: 58rem;
+  margin-right: auto;
+  margin-left: 0;
+}
+
+form.flat-collection-add-form > .form-item,
+form.flat-collection-add-form > .form-wrapper,
+form.flat-bundle-form > .field--type-string,
+form.flat-bundle-form > .field--type-entity-reference,
+form.flat-bundle-form > .field--type-list-string,
+form.flat-bundle-form > .field--type-file {
+  margin-bottom: 1.25rem !important;
+}
+
+form.flat-collection-add-form > .form-item-owner,
+form.flat-collection-add-form > .form-item-namespace-toggle {
+  margin-bottom: 0.75rem !important;
+}
+
+form.flat-collection-add-form > .form-item-namespace,
+form.flat-collection-add-form > .form-item-select-profile-name,
+form.flat-collection-add-form > .form-item-select-policy,
+form.flat-collection-add-form > .form-item-visibility {
+  margin-bottom: 1.5rem !important;
+}
+
+form.flat-collection-add-form > h1 {
+  margin-bottom: 1.75rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--flat-color-border, #e5e7eb);
+}
+
+form.flat-bundle-form > fieldset.card {
+  margin-top: 1.75rem;
+  margin-bottom: 1.5rem;
+  padding: 0;
+  overflow: hidden;
+}
+
+form.flat-bundle-form > fieldset.card > .card-header,
+form.flat-bundle-form > fieldset.card > .fieldset-wrapper {
+  padding: 1rem 1.25rem;
+}
+
+form.flat-bundle-form > fieldset.card > .card-header {
+  border-bottom: 1px solid var(--flat-color-border, #e5e7eb);
+  background: var(--flat-color-surface-subtle, #f9fafb);
+}
+
+/* Metadata and access mirrors the compact card in the bundle mockup. */
+form.flat-bundle-form > fieldset.flat-deposit-metadata-access {
+  margin-top: 0;
+  margin-bottom: 1rem;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 5%);
+}
+
+form.flat-bundle-form > fieldset.flat-deposit-metadata-access > .fieldset-wrapper {
+  padding: 18px;
+}
+
+.flat-deposit-metadata-options > .field--type-list-string {
+  margin-bottom: 1.25rem;
+}
+
+.flat-deposit-field-label {
+  margin: 0 0 6px;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* Drupal's radios are wrapped in a .radio div, not .form-radios. */
+.flat-deposit-metadata-options [data-drupal-selector='edit-flat-cmdi-option'] > .fieldset-wrapper > .radio {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0 0 12px;
+}
+
+.flat-deposit-metadata-options [data-drupal-selector='edit-flat-cmdi-option-wrapper'] {
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.flat-deposit-metadata-options [data-drupal-selector='edit-flat-cmdi-option-wrapper'] > [data-drupal-selector='edit-flat-cmdi-option'] {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.flat-deposit-metadata-options [data-drupal-selector='edit-flat-cmdi-option-wrapper'] > [data-drupal-selector='edit-flat-cmdi-option'] > .card-header {
+  display: none;
+}
+
+.flat-deposit-metadata-options [data-drupal-selector='edit-flat-cmdi-option-wrapper'] > [data-drupal-selector='edit-flat-cmdi-option'] > .fieldset-wrapper {
+  padding: 0;
+}
+
+.flat-deposit-metadata-options [data-drupal-selector='edit-flat-cmdi-option'] > .fieldset-wrapper > .radio .form-item-flat-cmdi-option {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 10px;
+  border: 1.5px solid #b8c5d3;
+  border-radius: 8px;
+  background: #f8fafc;
+  cursor: pointer;
+  transition: border-color .2s ease, background-color .2s ease;
+}
+
+.flat-deposit-metadata-options [data-drupal-selector='edit-flat-cmdi-option'] > .fieldset-wrapper > .radio .form-item-flat-cmdi-option:hover {
+  border-color: #94a3b8;
+  background: #f1f5f9;
+}
+
+.flat-deposit-metadata-options [data-drupal-selector='edit-flat-cmdi-option'] > .fieldset-wrapper > .radio .form-item-flat-cmdi-option:has(input:checked) {
+  border-color: #0284c7;
+  background: #f0f9ff;
+}
+
+.flat-deposit-metadata-options [data-drupal-selector='edit-flat-cmdi-option'] > .fieldset-wrapper > .radio input[type='radio'] {
+  width: 14px;
+  height: 14px;
+  margin: 3px 0 0;
+  accent-color: #0284c7;
+}
+
+.flat-deposit-metadata-options [data-drupal-selector='edit-flat-cmdi-option'] > .fieldset-wrapper > .radio label {
+  margin: 0;
+  color: #1e293b;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.flat-deposit-metadata-options [data-drupal-selector='edit-flat-cmdi-option'] > .fieldset-wrapper > .radio .description {
+  grid-column: 2;
+  margin-top: 2px;
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.35;
+}
+
+.flat-deposit-metadata-options > .field--type-file {
+  margin: 10px 0 14px;
+  padding: 12px 14px;
+  border-left: 3px solid #0284c7;
+  border-radius: 0 6px 6px 0;
+  background: #f8fafc;
+}
+
+.flat-deposit-access-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem;
+}
+
+.flat-deposit-access-grid > .field--type-list-string {
+  min-width: 0;
+  margin: 0;
+}
+
+@media (max-width: 42rem) {
+  .flat-deposit-metadata-options [data-drupal-selector='edit-flat-cmdi-option'] > .fieldset-wrapper > .radio {
+    grid-template-columns: 1fr;
+  }
+
+  .flat-deposit-access-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+body.dark-mode form.flat-bundle-form > fieldset.flat-deposit-metadata-access {
+  border-color: #3b3b3b;
+  background: #1d1d1d;
+}
+
+body.dark-mode .flat-deposit-field-label {
+  color: #d1d5db;
+}
+
+body.dark-mode .flat-deposit-metadata-options [data-drupal-selector='edit-flat-cmdi-option'] > .fieldset-wrapper > .radio .form-item-flat-cmdi-option {
+  border-color: #4b4b4b;
+  background: #252525;
+}
+
+body.dark-mode .flat-deposit-metadata-options [data-drupal-selector='edit-flat-cmdi-option'] > .fieldset-wrapper > .radio .form-item-flat-cmdi-option:has(input:checked) {
+  border-color: #38bdf8;
+  background: #0c4a6e;
+}
+
+/* Bootstrap gives disabled selects and help text light-mode colours. Keep
+ * locked form fields and explanatory text legible on the dark site theme. */
+body.dark-mode form.flat-bundle-form select:disabled,
+body.dark-mode form.flat-bundle-form .form-select:disabled {
+  opacity: 1;
+  border-color: #4b5563;
+  background-color: #303030;
+  color: #d1d5db;
+}
+
+body.dark-mode form.flat-bundle-form .description,
+body.dark-mode form.flat-bundle-form .text-muted,
+body.dark-mode form.flat-bundle-form .fieldset-wrapper {
+  color: #cbd5e1 !important;
+}
+
+body.dark-mode form.flat-bundle-form label {
+  color: #d1d5db;
+}
+
+/* The entity form supplies Delete as a link; present it consistently with
+ * the red delete actions used in the bundle dashboard. */
+form.flat-bundle-form .form-actions a.flat-deposit-delete-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  height: 34px;
+  gap: .4rem;
+  min-height: 34px;
+  margin: 0;
+  padding: 8px 16px;
+  border: 1px solid #ef9a9a;
+  border-radius: 8px;
+  background: #fef2f2;
+  color: #991b1b !important;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 16px;
+  text-decoration: none;
+}
+
+/* Keep the entity-form Delete link level with Save bundle. */
+form.flat-bundle-form .form-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: .45rem;
+  margin: 0;
+}
+
+form.flat-bundle-form .form-actions .flat-deposit-button-wrap {
+  margin: 0;
+}
+
+form.flat-bundle-form .form-actions a.flat-deposit-delete-link::before {
+  display: inline-block;
+  width: .95rem;
+  height: .95rem;
+  background: currentColor;
+  content: '';
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='black' d='M9 3h6v2h5v2h-1v14H5V7H4V5h5V3zm-2 4v12h10V7H7zm2 2h2v8H9V9zm4 0h2v8h-2V9z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+form.flat-bundle-form .form-actions a.flat-deposit-delete-link:hover,
+form.flat-bundle-form .form-actions a.flat-deposit-delete-link:focus-visible {
+  border-color: #dc2626;
+  background: #fee2e2;
+  color: #7f1d1d !important;
+  text-decoration: none;
+}
+
+body.dark-mode form.flat-bundle-form .form-actions a.flat-deposit-delete-link {
+  border-color: #c74343;
+  background: #4a2020;
+  color: #fecaca !important;
+}
+
+body.dark-mode form.flat-bundle-form .form-actions a.flat-deposit-delete-link:hover,
+body.dark-mode form.flat-bundle-form .form-actions a.flat-deposit-delete-link:focus-visible {
+  border-color: #f87171;
+  background: #642525;
+  color: #fff1f2 !important;
+}
+
+body.dark-mode form.flat-bundle-form fieldset.card > .card-header,
+body.dark-mode form.flat-bundle-form fieldset.card > .card-header .fieldset-legend {
+  color: #f5f5f5;
+}
+
+/* CMDI form elements are generated from the selected profile, so labels may
+ * be emitted as actual labels, legends, or Drupal's wrapper-label spans. */
+body.dark-mode #flat_cmdi_form_wrapper #template-form label,
+body.dark-mode #flat_cmdi_form_wrapper #template-form legend,
+body.dark-mode #flat_cmdi_form_wrapper #template-form .label,
+body.dark-mode #flat_cmdi_form_wrapper #template-form .fieldset-legend {
+  color: #f5f5f5 !important;
+}
+
+.flat-deposit-actions-panel .flat-deposit-create-bundle-button {
+  min-height: 36px;
+  padding: 0 16px 0 38px;
+  border: 1px solid var(--fb-accent, #084c7c) !important;
+  border-radius: 6px;
+  background-color: var(--fb-accent-subtle, #e6ecf4) !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23084c7' stroke-width='2'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: 15px center;
+  background-size: 16px;
+  color: var(--fb-accent, #084c7c) !important;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.flat-deposit-actions-panel .flat-deposit-create-bundle-button:hover,
+.flat-deposit-actions-panel .flat-deposit-create-bundle-button:focus-visible {
+  border-color: var(--fb-accent-hover, #07426e) !important;
+  background-color: #d8e4ef !important;
+  color: var(--fb-accent-hover, #07426e) !important;
+}
+
+body.dark-mode .flat-deposit-actions-panel .flat-deposit-create-bundle-button {
+  border-color: #38bdf8 !important;
+  background-color: #173244 !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23bae6fd' stroke-width='2'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E");
+  color: #bae6fd !important;
+}
+
+body.dark-mode .flat-deposit-actions-panel .flat-deposit-create-bundle-button:hover,
+body.dark-mode .flat-deposit-actions-panel .flat-deposit-create-bundle-button:focus-visible {
+  border-color: #7dd3fc !important;
+  background-color: #1d4057 !important;
+  color: #e0f2fe !important;
+}
+
+form.flat-bundle-form .flat-deposit-actions-panel {
+  margin-top: 2rem;
+  padding-top: 1rem;
+}
+
+.flat-deposit-update-resources-actions {
+  margin-top: 12px;
+  padding-top: 0;
+  border-top: 0;
+}
+
+body.dark-mode .flat-deposit-actions-panel {
+  border-top-color: #3b3b3b;
+}
+
+/* Cancel link styled as a secondary button */
+.flat-deposit-cancel-link {
+  display: inline-flex;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--fb-gray-300, #d1d5db);
+  border-radius: 8px;
+  background: var(--fb-bg-main, #ffffff);
+  color: var(--fb-text-main, #334155) !important;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 16px;
+  text-decoration: none;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.flat-deposit-cancel-link:hover,
+.flat-deposit-cancel-link:focus-visible {
+  background: var(--fb-gray-100, #f3f4f6);
+  border-color: var(--fb-gray-400, #9ca3af);
+  color: var(--fb-text-main, #111827) !important;
+  text-decoration: none;
+}
+
+body.dark-mode .flat-deposit-cancel-link {
+  background: #2d2d2d;
+  border-color: #4b4b4b;
+  color: #d1d5db !important;
+}
+
+body.dark-mode .flat-deposit-cancel-link:hover,
+body.dark-mode .flat-deposit-cancel-link:focus-visible {
+  background: #383838;
+  border-color: #5a5a5a;
+  color: #f5f5f5 !important;
+}
+
+/* ============================================================
+   Source selector tabs  (matches .source-selector in mockups)
+   ============================================================ */
+.flat-deposit-source-selector {
+  display: flex;
+  border-bottom: 2px solid var(--fb-border, #e2e8f0);
+  margin-bottom: 10px;
+  gap: 0;
+}
+
+.flat-deposit-source-tab {
+  padding: 6px 12px;
+  border: 0;
+  background: transparent;
+  font-weight: 600;
+  color: var(--fb-text-muted, #64748b);
+  cursor: pointer;
+  position: relative;
+  bottom: -2px;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1;
+  transition: color 0.15s ease;
+}
+
+.flat-deposit-source-tab.is-active,
+.flat-deposit-source-tab[aria-selected="true"] {
+  color: var(--fb-accent, #084c7c);
+  border-bottom: 2px solid var(--fb-accent, #084c7c);
+}
+
+.flat-deposit-source-tab:hover:not(.is-active) {
+  color: var(--fb-text-main, #0f172a);
+}
+
+body.dark-mode .flat-deposit-source-selector {
+  border-bottom-color: #3b3b3b;
+}
+
+body.dark-mode .flat-deposit-source-tab.is-active {
+  color: #38bdf8;
+  border-bottom-color: #38bdf8;
+}
+
+/* ============================================================
+   Folder summary read-only block (update resources form)
+   ============================================================ */
+.flat-deposit-folder-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--fb-border, #e2e8f0);
+  border-radius: 6px;
+  background: var(--fb-gray-50, #f8fafc);
+  font-size: 13px;
+}
+
+.flat-deposit-folder-summary__icon {
+  flex-shrink: 0;
+  color: var(--fb-text-muted, #64748b);
+}
+
+.flat-deposit-folder-summary__icon .icon-svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  display: block;
+}
+
+.flat-deposit-folder-summary__name {
+  font-weight: 600;
+  color: var(--fb-text-main, #0f172a);
+}
+
+.flat-deposit-folder-summary__label {
+  color: var(--fb-text-muted, #64748b);
+  font-size: 11.5px;
+  margin-left: auto;
+}
+
+body.dark-mode .flat-deposit-folder-summary {
+  background: #1d1d1d;
+  border-color: #3b3b3b;
+}
+
+/* ============================================================
+   Resource status tags (update resources table)
+   ============================================================ */
+.flat-deposit-resource-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  white-space: nowrap;
+}
+
+.flat-deposit-resource-tag--kept {
+  background: var(--fb-gray-100, #f1f5f9);
+  color: var(--fb-text-muted, #64748b);
+  border: 1px solid var(--fb-border, #e2e8f0);
+}
+
+.flat-deposit-resource-tag--replacing {
+  background: #fffbeb;
+  color: #92400e;
+  border: 1px solid #fde68a;
+}
+
+.flat-deposit-resource-tag--removed {
+  background: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fca5a5;
+}
+
+#flat-bundle-update-resources-wrapper .flat-deposit-button-wrap > .flat-deposit-resource-action {
+  min-height: 26px;
+  padding: 4px 8px 4px 26px !important;
+  border-radius: 4px !important;
+  font-size: 12px !important;
+  line-height: 16px !important;
+}
+
+#flat-bundle-update-resources-wrapper .flat-deposit-update-resources-table td:last-child {
+  vertical-align: middle;
+}
+
+#flat-bundle-update-resources-wrapper .flat-deposit-update-resources-table td:last-child .flat-deposit-button-wrap {
+  margin: 0;
+  vertical-align: middle;
+}
+
+#flat-bundle-update-resources-wrapper .flat-deposit-update-resources-table td:nth-child(3) {
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+#flat-bundle-update-resources-wrapper .flat-deposit-previous-version-access {
+  display: inline-block;
+  width: auto;
+  min-width: 150px;
+  max-width: 100%;
+  min-height: 30px;
+  margin: 0;
+  padding-block: 3px;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+#flat-bundle-update-resources-wrapper .form-item:has(> .flat-deposit-previous-version-access) {
+  margin: 0;
+}
+
+#flat-bundle-update-resources-wrapper .flat-deposit-column-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+#flat-bundle-update-resources-wrapper .flat-deposit-access-help {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+  min-width: 17px;
+  padding: 0;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--fb-text-muted, #64748b);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+
+#flat-bundle-update-resources-wrapper .flat-deposit-access-help:hover,
+#flat-bundle-update-resources-wrapper .flat-deposit-access-help:focus-visible {
+  color: var(--fb-primary, #2563eb);
+  outline: none;
+}
+
+.flat-deposit-access-help-dialog p {
+  margin: 0;
+  line-height: 1.55;
+}
+
+.ui-dialog.flat-deposit-access-help-modal {
+  overflow: hidden;
+  border: 1px solid var(--fb-border, #d8dee8) !important;
+  border-radius: 12px !important;
+  background: var(--fb-bg-main, #fff) !important;
+  color: var(--fb-text-main, #111827) !important;
+  box-shadow: 0 20px 25px -5px rgb(0 0 0 / 18%), 0 10px 10px -5px rgb(0 0 0 / 8%) !important;
+}
+
+body:has(.ui-dialog.flat-deposit-access-help-modal) > .ui-widget-overlay {
+  background: rgb(0 0 0 / 50%) !important;
+  opacity: 1 !important;
+  backdrop-filter: blur(2px);
+}
+
+.ui-dialog.flat-deposit-access-help-modal .ui-dialog-titlebar {
+  min-height: 52px;
+  padding: 14px 54px 14px 20px !important;
+  position: relative;
+  border: 0 !important;
+  border-bottom: 1px solid var(--fb-border, #d8dee8) !important;
+  border-radius: 0 !important;
+  background: var(--fb-bg-subtle, #f8fafc) !important;
+  color: var(--fb-text-main, #111827) !important;
+}
+
+.ui-dialog.flat-deposit-access-help-modal .ui-dialog-title {
+  color: var(--fb-text-main, #111827) !important;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.ui-dialog.flat-deposit-access-help-modal .ui-dialog-content {
+  padding: 20px !important;
+  background: var(--fb-bg-main, #fff) !important;
+  color: var(--fb-text-main, #111827) !important;
+  font-size: 14px;
+}
+
+.ui-dialog.flat-deposit-access-help-modal .ui-dialog-titlebar-close {
+  position: absolute !important;
+  top: 14px !important;
+  right: 14px !important;
+  width: 24px !important;
+  height: 24px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--fb-text-main, #111827) !important;
+  font-size: 0 !important;
+  transform: none !important;
+}
+
+.ui-dialog.flat-deposit-access-help-modal .ui-dialog-titlebar-close .ui-icon,
+.ui-dialog.flat-deposit-access-help-modal .ui-dialog-titlebar-close .ui-button-icon-space {
+  display: none !important;
+}
+
+.ui-dialog.flat-deposit-access-help-modal .ui-dialog-titlebar-close::before,
+.ui-dialog.flat-deposit-access-help-modal .ui-dialog-titlebar-close::after {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 15px;
+  height: 2px;
+  border-radius: 1px;
+  background: currentColor;
+  content: '';
+}
+
+.ui-dialog.flat-deposit-access-help-modal .ui-dialog-titlebar-close::before {
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+
+.ui-dialog.flat-deposit-access-help-modal .ui-dialog-titlebar-close::after {
+  transform: translate(-50%, -50%) rotate(-45deg);
+}
+
+body.dark-mode .ui-dialog.flat-deposit-access-help-modal {
+  border-color: var(--fb-border, #414141) !important;
+  background: var(--fb-bg-main, #242424) !important;
+  color: var(--fb-text-main, #f5f5f5) !important;
+}
+
+body.dark-mode .ui-dialog.flat-deposit-access-help-modal .ui-dialog-titlebar {
+  border-color: var(--fb-border, #414141) !important;
+  background: var(--fb-bg-subtle, #2d2d2d) !important;
+  color: var(--fb-text-main, #f5f5f5) !important;
+}
+
+body.dark-mode .ui-dialog.flat-deposit-access-help-modal .ui-dialog-title,
+body.dark-mode .ui-dialog.flat-deposit-access-help-modal .ui-dialog-titlebar-close,
+body.dark-mode .ui-dialog.flat-deposit-access-help-modal .ui-dialog-content {
+  color: var(--fb-text-main, #f5f5f5) !important;
+}
+
+body.dark-mode .ui-dialog.flat-deposit-access-help-modal .ui-dialog-content {
+  background: var(--fb-bg-main, #242424) !important;
+}
+
+#flat-bundle-update-resources-wrapper .flat-deposit-button-wrap:has(> .flat-deposit-resource-action) > .flat-deposit-button__icon {
+  left: 7px;
+  width: 13px;
+  height: 13px;
+}
+
+.flat-deposit-table-sort {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+.flat-deposit-table-sort::after {
+  content: ' \2195';
+  color: var(--fb-text-muted, #64748b);
+}
+
+.flat-deposit-table-sort[aria-sort="ascending"]::after {
+  content: ' \2191';
+}
+
+.flat-deposit-table-sort[aria-sort="descending"]::after {
+  content: ' \2193';
+}
+
+body.dark-mode .flat-deposit-resource-tag--kept {
+  background: #2d2d2d;
+  border-color: #4b4b4b;
+  color: #9ca3af;
+}
+
+body.dark-mode .flat-deposit-resource-tag--replacing {
+  background: color-mix(in srgb, #f59e0b 15%, #242424);
+  color: #fcd34d;
+  border-color: color-mix(in srgb, #f59e0b 35%, #242424);
+}
+
+body.dark-mode .flat-deposit-resource-tag--removed {
+  background: color-mix(in srgb, #ef4444 15%, #242424);
+  color: #fca5a5;
+  border-color: color-mix(in srgb, #ef4444 35%, #242424);
 }

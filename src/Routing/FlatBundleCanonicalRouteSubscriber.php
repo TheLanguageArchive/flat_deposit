@@ -6,7 +6,7 @@ use Drupal\Core\Routing\RouteSubscriberBase;
 use Symfony\Component\Routing\RouteCollection;
 
 /**
- * Sends legacy flat-bundle canonical URLs through the parent-aware redirect.
+ * Sends bundle canonical URLs through the parent-aware redirect.
  */
 final class FlatBundleCanonicalRouteSubscriber extends RouteSubscriberBase {
 

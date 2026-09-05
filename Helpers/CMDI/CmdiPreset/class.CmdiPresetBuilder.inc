@@ -27,7 +27,7 @@ class CmdiPresetBuilder
                 '#default_value' => '',
                 '#attributes' => [
                     'class' => ['hide'],
-                    'placeholder' => 'Label of new preset' . $id,
+                    'placeholder' => 'Preset name',
                 ],
             ],
 
@@ -70,8 +70,12 @@ class CmdiPresetBuilder
 
             '#type' => 'select',
             '#options' => $available_presets,
+            '#empty_option' => t('Load preset'),
             '#attributes' => [
-                'class' => ['hide'],
+                // This is the real Form API AJAX control. Keeping it visible
+                // avoids relying on a link that tries to simulate a select
+                // change and consequently never reaches Drupal's AJAX handler.
+                'class' => ['flat-cmdi-preset-load-select'],
                 'data-role' => 'flat-cmdi-presets-loadable-' . $component_id,
             ],
             '#component_id' => $component_id,

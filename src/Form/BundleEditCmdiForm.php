@@ -16,7 +16,7 @@ use Drupal\Core\Url;
 use Drupal\file\Entity\File;
 use Drupal\flat_deposit\Cmdi\Creator\CmdiCreator;
 use Drupal\flat_deposit\Cmdi\Creator\CmdiCreatorException;
-use Drupal\flat_deposit\Helper\FlatTuque;
+use Drupal\flat_deposit\Helper\FlatUtils;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\HttpFoundation\Request;
 
@@ -209,6 +209,7 @@ class BundleEditCmdiForm extends FormBase
 
         // Attach form elements to base form
         $elements = $formBuilder->getForm();
+        \CmdiPresetManager::applyLoadedPreset($elements, $form_state);
 
         $form['template_container']['elements'] = $elements;
 
@@ -319,7 +320,7 @@ class BundleEditCmdiForm extends FormBase
 
         // 1. Validate that no other collection at same collection with very similar name exists
         // TODO rewrite this to check directly form Drupal rather than flat tuque
-        $values = FlatTuque::getChildrenLabels($fid);
+        $values = $parent_nid ? FlatUtils::getChildrenTitles($parent_nid) : [];
 
         if ($values === false) {
           $form_state->setErrorByName('title', t('Unable to validate that bundle name is unique at this location'));
@@ -401,7 +402,7 @@ class BundleEditCmdiForm extends FormBase
         $template_xml = simplexml_load_file($profile_filename);
         $template_name = (string)$template_xml->xpath('/profileToDrupal/header/template_name')[0];
         $title_field = (string)$template_xml->xpath('/profileToDrupal/items/item[@id="title_field"]/@name')[0];
-        $values = FlatTuque::getChildrenLabels($fid);
+        $values = $parent_nid ? FlatUtils::getChildrenTitles($parent_nid) : [];
         $title = (string)$cmdi->xpath("/cmd:CMD/cmd:Components/cmd:$template_name/cmd:$title_field")[0];
         if (!$title) {
           //let's try without namespace

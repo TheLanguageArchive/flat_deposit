@@ -2,6 +2,7 @@ activated: FALSE
 admin_name: admin
 admin_pass: admin
 schema: https
-host: $_SERVER['HTTP_HOST']
-root_dir: '/var/www/nextcloud/'
+host: localhost
 data_dir: '/var/www/nextcloud/data/'
+occ_ssh_command: '/usr/bin/ssh -i /etc/flat/ssh/id_nextcloud -o BatchMode=yes -o StrictHostKeyChecking=no -o ConnectTimeout=10 www-data@nextcloud'
+occ_path: '/var/www/html/occ'

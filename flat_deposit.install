@@ -151,3 +151,33 @@ function flat_deposit_update_10002(&$sandbox)
 
     return t('Updated @count report titles.', ['@count' => $sandbox['processed']]);
 }
+
+/**
+ * Renames the in-progress archive status from processing to archiving.
+ */
+function flat_deposit_update_10003()
+{
+    $updated = \Drupal::database()->update('flat_bundle')
+        ->fields(['flat_bundle_status' => 'archiving'])
+        ->condition('flat_bundle_status', 'processing')
+        ->execute();
+
+    return t('Updated @count bundle status values from processing to archiving.', ['@count' => $updated]);
+}
+
+/**
+ * Store depositor access choices for files replaced by an update bundle.
+ */
+function flat_deposit_update_10004()
+{
+    $manager = \Drupal::entityDefinitionUpdateManager();
+    $definition = \Drupal\Core\Field\BaseFieldDefinition::create('string_long')
+        ->setLabel(t('Access choices for replaced file versions'));
+    $manager->installFieldStorageDefinition(
+        'flat_previous_version_access',
+        'flat_bundle',
+        'flat_deposit',
+        $definition,
+    );
+    return t('Added access choices for previous file versions to update bundles.');
+}

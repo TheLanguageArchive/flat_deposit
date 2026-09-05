@@ -3,187 +3,371 @@
 /**
  * @file
  * Contains \Drupal\flat_deposit\Form\BundleUpdateCmdiForm.
- * 
- * Form to update the metadata for a bundle that is already archived. Submitting the form will immediately ingest the new metadata via the DoorKeeper.
+ *
+ * Form to update the metadata of a bundle (islandora_object with model =
+ * "Compound Object") that has already been archived. Modelled after
+ * CollectionUpdateForm; the two share the same fetch → merge → DoorKeeper
+ * shape, differing only in the CMDI profile category (flat_bundle) and the
+ * SIP type sent to the DoorKeeper.
  */
 
 namespace Drupal\flat_deposit\Form;
 
+use Drupal\Core\Ajax\AjaxResponse;
+use Drupal\Core\Ajax\RedirectCommand;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
-use Drupal\Core\Render\Element;
+use Drupal\Core\Url;
+use Drupal\flat_deposit\Ajax\RefreshHierarchyCommand;
+use Drupal\flat_deposit\Cmdi\Creator\CmdiCreator;
+use Drupal\flat_deposit\Cmdi\Creator\CmdiCreatorException;
+use Drupal\flat_deposit\Helper\FlatUtils;
+use Symfony\Component\DependencyInjection\ContainerInterface;
+use Symfony\Component\HttpFoundation\Request;
 
 class BundleUpdateCmdiForm extends FormBase
 {
-
-  /**
-   * {@inheritdoc}
-   */
-  public function getFormId()
-  {
-    return 'flat_bundle_update_cmdi_form';
-  }
-
-  public function buildForm(array $form, FormStateInterface $form_state, $fedora_object = NULL)
-  {
-    // @FIXME
-    // drupal_set_title() has been removed. There are now a few ways to set the title
-    // dynamically, depending on the situation.
-    //
-    //
-    // @see https://www.drupal.org/node/2067859
-    // drupal_set_title(t('Update Bundle Metadata'));
-
-
-    ctools_add_js('ajax-responder');
-
-    \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'Helpers/CMDI/class.CmdiHandler');
-    $ds = islandora_datastream_load("CMD", $fedora_object->id);
-    $inheritedData = CmdiHandler::simplexml_load_cmdi_string($ds->content);
-    if ($inheritedData) {
-      $profile = $inheritedData->getNameById();
-    } else {
-      $profile = NULL;
+    /**
+     * Constructs the bundle metadata update form.
+     */
+    public function __construct(protected CmdiCreator $cmdiCreator)
+    {
     }
 
-    $form['#prefix'] = "<div id='flat_cmdi_form_wrapper'>";
-    $form['#suffix'] = "</div>";
-
-    $user = \Drupal::currentUser();
-
-    $form['file'] = [
-      '#type' => 'file',
-      '#name' => 'files[cmdi]',
-      '#title' => t('(Optional) Upload an updated CMDI file. Note: if a file is selected here, any changes in the form below will be ignored.'),
-      '#description' => t('Update your metadata by uploading an updated CMDI file. The uploaded file needs to have the same CMDI profile as the archived file. Allowed file extensions: cmd, cmdi, xml'),
-    ];
-
-    $form['owner'] = [
-      '#title' => t('Owner of this bundle'),
-      '#type' => 'textfield',
-      '#required' => TRUE,
-      '#default_value' => $user->name,
-      '#disabled' => TRUE,
-    ];
-
-    if (!\Drupal::currentUser()->hasPermission('admin bundle')) {
-      $form['owner']['#disabled'] = TRUE;
+    /**
+     * {@inheritdoc}
+     */
+    public static function create(ContainerInterface $container): static
+    {
+        return new static($container->get('flat_deposit.cmdi_creator'));
     }
 
-    $form['trigger']['select_profile_name'] = [
-      '#type' => 'value',
-      '#value' => $profile,
-    ];
-
-
-    $form['template_container'] = [
-      '#type' => 'container',
-      '#tree' => TRUE,
-      '#attributes' => [
-        'id' => [
-          'template-form'
-        ]
-      ],
-    ];
-
-    // attach hidden data
-    $form['data'] = [
-      '#type' => 'value',
-      '#value' => [
-        'fid' => $fedora_object->id
-      ],
-    ];
-
-    if ($inheritedData) {
-      $form['data']['#value']['handle'] = (string) $inheritedData->children('cmd', TRUE)->Header->MdSelfLink;
+    /**
+     * {@inheritdoc}
+     */
+    public function getFormId()
+    {
+        return 'flat_bundle_update_cmdi_form';
     }
 
-    $form['Submit'] = [
-      '#type' => 'submit',
-      '#value' => t('Submit'),
-      '#ajax' => [
-        'callback' => 'flat_bundle_update_form_ajax_handler',
-        'wrapper' => 'flat_cmdi_form_wrapper',
-        'effect' => 'fade',
-      ],
-      '#validate' => ['flat_bundle_update_form_final_validate'],
-    ];
+    public function buildForm(array $form, FormStateInterface $form_state, $fedoraObject = NULL)
+    {
+        \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', '/Helpers/CMDI/class.CmdiHandler');
+        $form['#attached']['library'][] = 'flat_deposit/bundle_status_refresh';
 
+        $bundleNode = \Drupal::routeMatch()->getParameter('node');
+        if (!$bundleNode) {
+            \Drupal::messenger()->addMessage(t('No bundle node in the current route.'), 'error');
+            return $form;
+        }
+        $nid = $bundleNode->id();
+        $submitUrl = Url::fromRoute('flat_deposit.update_metadata_submit', ['node' => $nid]);
+        $ajaxSubmitUrl = Url::fromRoute('flat_deposit.update_metadata_submit', ['node' => $nid]);
+        $form['#action'] = $submitUrl->toString();
 
+        $cmdi_xml = FlatUtils::getCmdiFile($nid);
+        if (!$cmdi_xml) {
+            \Drupal::messenger()->addMessage(t('No CMDI file found for this bundle'), 'error');
+            return $form;
+        }
 
-    //********************************************************************
-    // Generate profile specific form render array and attach to container
-    //********************************************************************
-    \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'Helpers/CMDI/FormBuilder/class.FormBuilder');
+        $inheritedData = \CmdiHandler::simplexml_load_cmdi_string($cmdi_xml);
+        $profile = $inheritedData ? $inheritedData->getNameById() : NULL;
 
-    // load preset if selected
-    \CmdiPresetManager::load($form_state);
+        $form['#prefix'] = "<div id='flat_cmdi_form_wrapper'>";
+        $form['#suffix'] = "</div>";
 
-    // adding modal component to form
-    $form['flat_modal'] = \CmdiPresetManager::modal();
+        $user = \Drupal::currentUser();
 
-    // adding save cmdi preset feature
-    $saved = \CmdiPresetManager::save($form_state);
+        $form['owner'] = [
+            '#title' => t('Owner of the bundle'),
+            '#type' => 'textfield',
+            '#required' => TRUE,
+            '#default_value' => $user->getAccountName(),
+            '#disabled' => TRUE,
+        ];
+        if ($user->hasPermission('admin deposit module')) {
+            $form['owner']['#disabled'] = FALSE;
+        }
 
-    $availableFormTemplates = \FormBuilder::getAvailableTemplates('flat_bundle');
+        $form['select_profile_name'] = [
+            '#type' => 'hidden',
+            '#value' => $profile,
+        ];
 
-    if (array_key_exists($profile, $availableFormTemplates)) {
-      // Load form builder app
-      $formBuilder = new \FormBuilder($form_state->getBuildInfo());
+        $form['template_container'] = [
+            '#type' => 'container',
+            '#tree' => TRUE,
+            '#attributes' => [
+                'id' => ['template-form'],
+            ],
+        ];
 
-      // count button presses per field
-      $formBuilder->aggregatePressedButtons($form_state);
+        // Hidden data — the bundle's own FID (from field_fid) so the submit
+        // can round-trip it, plus its current handle when available.
+        $ownFid = $bundleNode->hasField('field_fid') && !$bundleNode->get('field_fid')->isEmpty()
+            ? (string) $bundleNode->get('field_fid')->value
+            : '';
+        $form['data'] = [
+            '#type' => 'value',
+            '#value' => [
+                'fid' => $ownFid,
+            ],
+        ];
+        if ($inheritedData) {
+            $form['data']['#value']['handle'] = (string) $inheritedData->Header->MdSelfLink;
+        }
 
-      // get the node in nested array from which we can start iterating all button presses per field
-      if (!$form_state->get([
-        'pressedButtons',
-        'template_container',
-        'elements',
-      ])) {
-        $pressedButtonsRoot = $form_state->get([
-          'pressedButtons',
-          'template_container',
-          'elements',
-        ]);
-      } else {
-        $pressedButtonsRoot = NULL;
-      }
+        $form['Submit'] = [
+            '#type' => 'submit',
+            '#name' => 'submit',
+            '#value' => t('Submit'),
+            '#ajax' => [
+                'callback' => [$this, 'submitAjaxHandler'],
+                'url' => $ajaxSubmitUrl,
+                'options' => ['query' => ['ajax_form' => 1]],
+                'wrapper' => 'flat_cmdi_form_wrapper',
+                'effect' => 'fade',
+            ],
+        ];
 
-      // Generate the form elements
-      $formBuilder->setForm($profile, $inheritedData, $pressedButtonsRoot, $inheritAll = TRUE);
+        //********************************************************************
+        // Generate profile specific form render array and attach to container
+        //********************************************************************
+        include_once DRUPAL_ROOT . '/' . \Drupal::service('extension.path.resolver')->getPath('module', 'flat_deposit') . '/Helpers/CMDI/FormBuilder/class.FormBuilder.inc';
+        include_once DRUPAL_ROOT . '/' . \Drupal::service('extension.path.resolver')->getPath('module', 'flat_deposit') . '/Helpers/CMDI/CmdiPreset/class.CmdiPresetManager.inc';
 
-      // Attach form elements to base form
-      $elements = $formBuilder->getForm();
+        \CmdiPresetManager::load($form_state);
+        $form['flat_modal'] = \CmdiPresetManager::modal();
+        \CmdiPresetManager::save($form_state);
 
-      $form['template_container']['elements'] = $elements;
+        $availableFormTemplates = \FormBuilder::getAvailableTemplates('flat_bundle');
 
-      // check if everything worked as expected
-      if (!is_array($form['template_container']['elements'])) {
-        \Drupal::messenger()->addWarning('Unable to generate cmdi form based on profile');
-      }
-    } else {
-      \Drupal::messenger()->addMessage('Online editing of the metadata of this bundle is not supported');
-      $form['Submit']['#disabled'] = TRUE;
+        if (array_key_exists($profile, $availableFormTemplates)) {
+            $formBuilder = new \FormBuilder($bundleNode);
+            $formBuilder->aggregatePressedButtons($form_state);
+            $pressedButtonsRoot = $form_state->has(['pressedButtons', 'template_container', 'elements'])
+                ? $form_state->get(['pressedButtons', 'template_container', 'elements'])
+                : NULL;
+            $formBuilder->setForm($profile, $inheritedData, $pressedButtonsRoot, $inheritAll = TRUE);
+            $elements = $formBuilder->getForm();
+            \CmdiPresetManager::applyLoadedPreset($elements, $form_state);
+            $form['template_container']['elements'] = $elements;
+
+            if (!is_array($form['template_container']['elements'])) {
+                \Drupal::messenger()->addWarning('Unable to generate cmdi form based on profile');
+            }
+        }
+        else {
+            \Drupal::messenger()->addMessage('Online editing of the metadata of this bundle is not supported');
+            $form['Submit']['#disabled'] = TRUE;
+        }
+
+        return $form;
     }
-    return $form;
-  }
 
-  public function submitForm(array &$form, \Drupal\Core\Form\FormStateInterface $form_state)
-  {
-    $fid = $form_state->getValue(['data', 'fid']);
-    $target = 'islandora/object/' . $fid;
+    public function submitAjaxHandler(array &$form, FormStateInterface $form_state, Request $request)
+    {
+        \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'Helpers/CMDI/CmdiPreset/class.CmdiValueSyncer');
+        \CmdiValueSyncer::sync($form, $form_state);
 
-    \Drupal::messenger()->addMessage('Bundle metadata has been updated');
+        // AJAX callbacks determine the response sent to the browser. Returning
+        // the form here used to discard the command produced by submitForm().
+        if ($form_state->get('flat_deposit_ingest_succeeded') === TRUE && !$form_state->hasAnyErrors()) {
+            $node = \Drupal::routeMatch()->getParameter('node');
+            $response = new AjaxResponse();
+            if ($node) {
+                $response->addCommand(new RedirectCommand(Url::fromRoute(
+                    'flat_browser.repository',
+                    ['node' => (string) $node->get('field_fid')->value],
+                    ['query' => [
+                        'flat_deposit_poll_node' => $node->id(),
+                        'flat_deposit_poll_parent' => FlatUtils::getParentNid($node->id()) ?: 'root',
+                        'flat_deposit_poll_label' => (string) $form_state->getValue(['data', 'label']),
+                    ]],
+                )->toString()));
+            }
+            return $response;
+        }
 
-    // @FIXME
-    // Most CTools APIs have been moved into core.
-    //
-    // @see https://www.drupal.org/node/2164623
-    // ctools_include('ajax');
+        return $form;
+    }
 
-    ctools_add_js('ajax-responder');
-    $commands[] = ctools_ajax_command_redirect($target);
-    print ajax_render($commands);
-    exit;
-  }
+    public function validateForm(array &$form, FormStateInterface $form_state)
+    {
+        // Only run the full validation and ingest when the Submit button was
+        // pressed, not for the AJAX add/remove buttons of the template form.
+        $triggeringElement = $form_state->getTriggeringElement();
+        $isDedicatedSubmit = \Drupal::routeMatch()->getRouteName() === 'flat_deposit.update_metadata_submit';
+        $isSubmitButton = isset($triggeringElement['#name']) && $triggeringElement['#name'] === 'submit';
+        if (!$isDedicatedSubmit && !$isSubmitButton) {
+            return $form;
+        }
+        $form_state->set('flat_deposit_ingest_succeeded', FALSE);
+        if ($form_state->getErrors()) {
+            return $form;
+        }
+
+        if ($form_state->getValue('select_profile_name') === '-- Select --') {
+            $form_state->setErrorByName('select_profile_name', 'Please choose correct option');
+            return $form;
+        }
+
+        $owner = $form_state->getValue('owner');
+        if (!\Drupal::entityTypeManager()->getStorage('user')->loadByProperties(['name' => $owner])) {
+            $form_state->setErrorByName('owner', t('Specified owner is unknown'));
+            return $form;
+        }
+
+        \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'Helpers/CMDI/class.CmdiHandler');
+
+        $ownFid = $form_state->getValue(['data', 'fid']);
+        $namespace = $ownFid !== '' ? explode('_', $ownFid, 2)[0] : NULL;
+        // Bundle SIPs need the parent collection's FID so the DoorKeeper's
+        // IsPartOf resolution finds the container.
+        $nid = \Drupal::routeMatch()->getParameter('node')->id();
+        $parentNid = FlatUtils::getParentNid($nid);
+        $fidParent = FlatUtils::getParentFid($nid);
+        if (!$fidParent) {
+            $form_state->setErrorByName('error', t('This bundle has no parent collection to update against.'));
+            return $form;
+        }
+
+        //*******************//
+        // Title Validations //
+        //*******************//
+        $new_title = $form_state->getValue(['template_container', 'elements', 'title_field', 0]);
+        $old_title = $form['template_container']['elements']['title_field'][0]['#default_value'];
+        if ($old_title !== $new_title) {
+            $values = $parentNid ? FlatUtils::getChildrenTitles($parentNid) : [];
+            if (in_array(strtoupper($new_title), array_unique(array_map('strtoupper', $values)))) {
+                $form_state->setErrorByName('title', t('Another collection or bundle with same name exists at this location. Please use a different name'));
+                return $form;
+            }
+        }
+
+        // 2. Validate that output directory for new cmdi exists or can be created.
+        $export_dir = 'metadata://' . str_replace('@', '_at_', $owner) . '/.bundle/';
+        if (!file_exists($export_dir)) {
+            \Drupal::service('file_system')->mkdir($export_dir, NULL, TRUE);
+        }
+        if (!file_exists($export_dir)) {
+            $form_state->setErrorByName('error', t('Cannot create directory to temporarily store cmdi files'));
+            return $form;
+        }
+
+        //*******************//
+        // Generate Cmdi file//
+        //*******************//
+        $profile = $form_state->getValue('select_profile_name');
+        $cmdiFile = $export_dir . '/' . $profile . '_' . uniqid() . '.cmdi';
+        $form_state->setValue('cmdiFile', $cmdiFile);
+
+        \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'Helpers/CMDI/CmdiPreset/class.CmdiValueExtractor');
+        $templateName = $profile;
+        $form_data = \CmdiValueExtractor::extract($form_state);
+
+        try {
+            $this->cmdiCreator->setCmdi($templateName, $form_data, $owner);
+            $generatedCmdi = $this->cmdiCreator->getCmdi();
+        }
+        catch (CmdiCreatorException $e) {
+            $form_state->setErrorByName('error', $e->getMessage());
+            return $form;
+        }
+
+        // Load the bundle's current CMDI from Fedora and merge the edited
+        // components into it — preserving MdSelfLink, ResourceProxyList and
+        // any other sections the form does not manage.
+        $cmdi_xml = FlatUtils::getCmdiFile($nid);
+        $originalCmdi = $cmdi_xml ? \CmdiHandler::simplexml_load_cmdi_string($cmdi_xml) : NULL;
+        if (!$originalCmdi) {
+            $form_state->setErrorByName('error', t('Unable to load the existing CMDI metadata of this bundle'));
+            return $form;
+        }
+        $newlyGeneratedCmdi = \CmdiHandler::simplexml_load_cmdi_string($generatedCmdi->asXML());
+        $newlyGeneratedCmdi->addResourceSectionToComponents($originalCmdi);
+
+        $path = '//cmd:Components';
+        $targetComponentNode = $originalCmdi->xpath($path)[0];
+        $sourceNode = $newlyGeneratedCmdi->xpath($path)[0];
+        unset($targetComponentNode->children('cmd', TRUE)->{$profile});
+        $domTarget = dom_import_simplexml($targetComponentNode);
+        $domSource = dom_import_simplexml($sourceNode->children('cmd', TRUE)->{$profile});
+        $domSource = $domTarget->ownerDocument->importNode($domSource, TRUE);
+        $domTarget->appendChild($domSource);
+
+        $exported = $originalCmdi->asXML($cmdiFile);
+        if (!$exported) {
+            $form_state->setErrorByName('error', 'Unable to save cmdi file');
+            return $form;
+        }
+
+        //********************************//
+        // Do ingest using the Doorkeeper //
+        //********************************//
+        // Bundle metadata updates go through the Collection SIP (which
+        // handles both new collections and bundle-metadata updates); the
+        // Bundle SIP is only for initial deposits of flat_bundle staging
+        // entities and requires an $info['nid'] that does not exist here.
+        $sipType = 'Collection';
+        $test = FALSE;
+
+        \Drupal::moduleHandler()->loadInclude('flat_deposit', 'php', 'Helpers/IngestService/IngestClient');
+
+        // This is a metadata-only update. Omitting policy and visibility makes
+        // the Collection SIP create only owner.properties, so DoorKeeper can
+        // build the update FOXML without generating or replacing the bundle's
+        // existing Fedora ACL.
+        $options = [
+            'content_type' => 'flat_bundle',
+            'fid' => $ownFid,
+        ];
+
+        try {
+            $ingest_client = new \IngestClient($sipType, $owner, $cmdiFile, $fidParent, $test, $namespace);
+            $newFid = $ingest_client->requestSipIngest($options);
+        }
+        catch (\IngestServiceException $exception) {
+            $form_state->setErrorByName('error', t('The bundle could not be updated: @message', ['@message' => $exception->getMessage()]));
+            return $form;
+        }
+        catch (\Throwable $exception) {
+            \Drupal::logger('flat_deposit')->error('Unexpected DoorKeeper update failure for node @node: @message', [
+                '@node' => $nid,
+                '@message' => $exception->getMessage(),
+            ]);
+            $form_state->setErrorByName('error', t('The bundle could not be updated because the archive service returned an unexpected error.'));
+            return $form;
+        }
+
+        if (trim((string) $newFid) === '') {
+            $form_state->setErrorByName('error', t('The bundle could not be updated because the archive service returned no object identifier.'));
+            return $form;
+        }
+
+        $form_state->setValue(['data', 'fid'], (string) $newFid);
+        $form_state->setValue(['data', 'label'], $new_title);
+        $form_state->setValue(['data', 'owner'], $owner);
+        $form_state->set('flat_deposit_ingest_succeeded', TRUE);
+
+        return $form;
+    }
+
+    /**
+     * Confirms the bundle-metadata update.
+     */
+    public function submitForm(array &$form, FormStateInterface $form_state)
+    {
+        if (\Drupal::request()->query->has('ajax_form') || \Drupal::request()->request->has('ajax_form')) {
+            $form_state->disableRedirect();
+        }
+        \Drupal::messenger()->addMessage(t('Bundle metadata has been updated'));
+        $response = new AjaxResponse();
+        $node = \Drupal::routeMatch()->getParameter('node');
+        if ($node) {
+            $response->addCommand(new RefreshHierarchyCommand($node->id()));
+        }
+        return $response;
+    }
 }

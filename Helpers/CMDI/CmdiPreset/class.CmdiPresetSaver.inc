@@ -161,7 +161,7 @@ class CmdiPresetSaver
 
         if (empty($label)) {
 
-            $this->form_state->setErrorByName('flat_cmdi_presets', t('Please provide a label for saving this block as a preset.'));
+            $this->form_state->setErrorByName('flat_cmdi_presets', t('Please provide a preset name for saving this block as a preset.'));
             return false;
         }
 

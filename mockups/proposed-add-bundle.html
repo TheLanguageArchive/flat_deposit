@@ -1,0 +1,677 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Add Bundle - Proposed Modern Design</title>
+  <!-- Modern clean typography from Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --accent: #0284c7;
+      --accent-hover: #0369a1;
+      --accent-soft: #f0f9ff;
+      --accent-border: #bae6fd;
+      --green: #10b981;
+      --green-soft: #ecfdf5;
+      --green-border: #a7f3d0;
+      --red: #ef4444;
+      --red-soft: #fef2f2;
+      --card-selected-bg: #f0f9ff;
+      --card-selected-border: #0284c7;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      font-size: 13.5px;
+      line-height: 1.45;
+      padding: 24px 16px;
+    }
+
+    .container {
+      max-width: 680px;
+      margin: 0 auto;
+    }
+
+    .header-bar {
+      margin-bottom: 20px;
+    }
+
+    .header-bar h1 {
+      font-family: 'Outfit', sans-serif;
+      font-size: 24px;
+      font-weight: 700;
+      margin: 0 0 4px;
+      color: var(--text);
+    }
+
+    .header-bar p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+      padding: 18px;
+      margin-bottom: 16px;
+    }
+
+    .card-title {
+      font-family: 'Outfit', sans-serif;
+      font-size: 16px;
+      font-weight: 600;
+      margin: 0 0 12px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .form-group {
+      margin-bottom: 14px;
+    }
+
+    .form-group:last-child {
+      margin-bottom: 0;
+    }
+
+    .form-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-bottom: 14px;
+    }
+
+    label {
+      display: block;
+      font-weight: 600;
+      margin-bottom: 4px;
+      color: #334155;
+    }
+
+    input[type="text"],
+    select {
+      width: 100%;
+      height: 36px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      background: #fff;
+      color: var(--text);
+      padding: 6px 10px;
+      font: inherit;
+      transition: all 0.2s ease;
+    }
+
+    input[type="text"]:focus,
+    select:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.15);
+    }
+
+    .description {
+      margin: 4px 0 0;
+      color: var(--muted);
+      font-size: 11.5px;
+      line-height: 1.35;
+    }
+
+    /* Option Cards for Metadata (Horizontal layout for space-saving) */
+    .option-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .option-card {
+      border: 1.5px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      cursor: pointer;
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      transition: all 0.2s ease;
+    }
+
+    .option-card:hover {
+      border-color: #cbd5e1;
+      background: #f8fafc;
+    }
+
+    .option-card.selected {
+      border-color: var(--card-selected-border);
+      background: var(--card-selected-bg);
+    }
+
+    .option-card input[type="radio"] {
+      margin-top: 3px;
+      accent-color: var(--accent);
+      width: 14px;
+      height: 14px;
+      flex-shrink: 0;
+    }
+
+    .option-card-content strong {
+      display: block;
+      font-size: 12.5px;
+      font-weight: 600;
+      margin-bottom: 1px;
+      color: #1e293b;
+    }
+
+    .option-card-content span {
+      display: block;
+      font-size: 11px;
+      color: var(--muted);
+      line-height: 1.25;
+    }
+
+    .conditional-panel {
+      border-left: 3px solid var(--accent);
+      background: #f8fafc;
+      padding: 12px 14px;
+      border-radius: 0 6px 6px 0;
+      margin-top: 10px;
+      display: none;
+    }
+
+    /* Tree File Browser Styles */
+    .external-source-tree {
+      max-height: 160px;
+      overflow-y: auto;
+      padding: 6px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      background: #f8fafc;
+      margin-top: 6px;
+    }
+
+    .external-source-tree ul {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .external-source-tree__line {
+      display: flex;
+      align-items: center;
+      min-height: 28px;
+      padding-left: calc(var(--external-tree-depth) * 16px);
+      border-radius: 4px;
+    }
+
+    .external-source-tree__line:hover {
+      background: #f1f5f9;
+    }
+
+    .external-source-tree__toggle,
+    .external-source-tree__folder {
+      border: 0;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+    }
+
+    .external-source-tree__toggle {
+      display: inline-grid;
+      width: 20px;
+      height: 20px;
+      place-items: center;
+      padding: 0;
+      cursor: pointer;
+      color: var(--muted);
+    }
+
+    .external-source-tree__toggle span {
+      display: block;
+      font-size: 15px;
+      transition: transform 120ms ease;
+    }
+
+    .external-source-tree__toggle.is-expanded span {
+      transform: rotate(90deg);
+    }
+
+    .external-source-tree__toggle:disabled {
+      cursor: default;
+      opacity: 0.3;
+    }
+
+    .external-source-tree__folder {
+      display: flex;
+      flex: 1;
+      align-items: center;
+      gap: 6px;
+      padding: 2px 6px;
+      text-align: left;
+      cursor: pointer;
+      font-weight: 500;
+    }
+
+    .external-source-tree__folder.is-selected {
+      border-radius: 3px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .external-source-tree__folder:disabled {
+      cursor: default;
+      opacity: 0.75;
+    }
+
+    .external-source-tree__icon {
+      width: 14px;
+      height: 10px;
+      border-radius: 1.5px;
+      background: #64748b;
+      box-shadow: 0 -2.5px 0 -0.8px #64748b;
+      display: inline-block;
+      position: relative;
+      top: -1px;
+    }
+
+    .external-source-tree__folder.is-selected .external-source-tree__icon {
+      background: var(--accent);
+      box-shadow: 0 -2.5px 0 -0.8px var(--accent);
+    }
+
+    .actions-panel {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+    }
+
+    .btn {
+      height: 36px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      padding: 0 16px;
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: all 0.2s ease;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+
+    .btn-secondary {
+      background: #fff;
+      color: #334155;
+    }
+
+    .btn-secondary:hover {
+      background: #f1f5f9;
+      border-color: #cbd5e1;
+    }
+
+    /* Source Picker selector */
+    .source-selector {
+      display: flex;
+      border-bottom: 2px solid #e2e8f0;
+      margin-bottom: 8px;
+    }
+
+    .source-tab {
+      padding: 6px 12px;
+      border: 0;
+      background: transparent;
+      font-weight: 600;
+      color: var(--muted);
+      cursor: pointer;
+      position: relative;
+      bottom: -2px;
+      font-family: inherit;
+      font-size: 13px;
+    }
+
+    .source-tab.active {
+      color: var(--accent);
+      border-bottom: 2px solid var(--accent);
+    }
+
+    /* SVG icon wrapper */
+    .icon-svg {
+      width: 16px;
+      height: 16px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2;
+    }
+
+    @media (max-width: 600px) {
+      .option-grid {
+        grid-template-columns: 1fr;
+      }
+      .form-row {
+        grid-template-columns: 1fr;
+        gap: 12px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header-bar">
+      <h1>Add bundle</h1>
+      <p>Create a new staging bundle in the archive workspace.</p>
+    </div>
+
+    <form onsubmit="event.preventDefault();">
+      <!-- Section 1: Bundle Details & Data directory -->
+      <div class="card">
+        <div class="card-title">
+          <svg class="icon-svg" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
+          Bundle Details
+        </div>
+
+        <div class="form-group">
+          <label for="bundle-name">Name</label>
+          <input id="bundle-name" type="text" placeholder="e.g., Interview corpus 2026" value="Interview corpus 2026">
+          <p class="description">Choose a descriptive and unique name for this bundle.</p>
+        </div>
+
+        <div class="form-group">
+          <label>Data Directory</label>
+          <div class="source-selector">
+            <button type="button" class="source-tab active" onclick="selectSource('local')">Local workspace</button>
+            <button type="button" class="source-tab" onclick="selectSource('cloud')">Nextcloud</button>
+            <button type="button" class="source-tab" onclick="selectSource('external')">External uploads</button>
+          </div>
+          
+          <!-- Tree File Browser Widget -->
+          <div class="external-source-tree" role="tree" aria-label="External data directories" id="tree-browser">
+            <ul class="external-source-tree__root" role="group">
+              <li class="external-source-tree__item" role="treeitem" aria-expanded="true">
+                <div class="external-source-tree__line" style="--external-tree-depth: 0;">
+                  <button type="button" class="external-source-tree__toggle is-expanded" aria-label="Expand folder">
+                    <span aria-hidden="true">›</span>
+                  </button>
+                  <button type="button" class="external-source-tree__folder" disabled>
+                    <span class="external-source-tree__icon" aria-hidden="true"></span>
+                    <span>workspaces</span>
+                  </button>
+                </div>
+                <ul class="external-source-tree__children" role="group">
+                  <li class="external-source-tree__item" role="treeitem" aria-expanded="false" id="item-1">
+                    <div class="external-source-tree__line" style="--external-tree-depth: 1;">
+                      <button type="button" class="external-source-tree__toggle" disabled></button>
+                      <button type="button" class="external-source-tree__folder is-selected" onclick="selectFolder('item-1')">
+                        <span class="external-source-tree__icon" aria-hidden="true"></span>
+                        <span>interview-corpus-2026</span>
+                      </button>
+                    </div>
+                  </li>
+                  <li class="external-source-tree__item" role="treeitem" aria-expanded="false" id="item-2">
+                    <div class="external-source-tree__line" style="--external-tree-depth: 1;">
+                      <button type="button" class="external-source-tree__toggle" disabled></button>
+                      <button type="button" class="external-source-tree__folder" onclick="selectFolder('item-2')">
+                        <span class="external-source-tree__icon" aria-hidden="true"></span>
+                        <span>fieldwork-audio-july</span>
+                      </button>
+                    </div>
+                  </li>
+                  <li class="external-source-tree__item" role="treeitem" aria-expanded="false" id="item-3">
+                    <div class="external-source-tree__line" style="--external-tree-depth: 1;">
+                      <button type="button" class="external-source-tree__toggle" disabled></button>
+                      <button type="button" class="external-source-tree__folder" onclick="selectFolder('item-3')">
+                        <span class="external-source-tree__icon" aria-hidden="true"></span>
+                        <span>transcriptions</span>
+                      </button>
+                    </div>
+                  </li>
+                </ul>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- Section 2: Metadata & Access options -->
+      <div class="card">
+        <div class="card-title">
+          <svg class="icon-svg" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
+          Metadata & Access
+        </div>
+
+        <div class="form-group">
+          <label>Metadata Option</label>
+          <div class="option-grid">
+            <div class="option-card selected" onclick="selectMetadataOption('new')">
+              <input type="radio" name="metadata_opt" id="opt-new" checked>
+              <div class="option-card-content">
+                <strong>Create online</strong>
+                <span>Fill in details online.</span>
+              </div>
+            </div>
+
+            <div class="option-card" onclick="selectMetadataOption('import')">
+              <input type="radio" name="metadata_opt" id="opt-import">
+              <div class="option-card-content">
+                <strong>Import CMDI</strong>
+                <span>Upload an existing file.</span>
+              </div>
+            </div>
+
+            <div class="option-card" onclick="selectMetadataOption('template')">
+              <input type="radio" name="metadata_opt" id="opt-template">
+              <div class="option-card-content">
+                <strong>Use Template</strong>
+                <span>Prefilled fields.</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="conditional-panel" id="import-panel">
+            <label for="cmdi-file">Select CMDI file</label>
+            <input type="file" id="cmdi-file" accept=".cmdi,.xml" style="width:100%; border: 1px solid #cbd5e1; border-radius: 6px; padding: 6px; background:#fff; font-size: 12px;">
+          </div>
+
+          <div class="conditional-panel" id="template-panel">
+            <label for="template-select">Choose Template</label>
+            <select id="template-select" style="height:32px; padding: 4px 8px; font-size:12.5px;">
+              <option value="">- Select a template -</option>
+              <option value="audio-corpus">Standard Audio Corpus Template</option>
+              <option value="video-interview">Video & Metadata Template</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Access policy & visibility side-by-side -->
+        <div class="form-row">
+          <div class="form-group">
+            <label for="access-policy">Access Policy</label>
+            <select id="access-policy" onchange="toggleVisibilityField()">
+              <option value="public" selected>Public</option>
+              <option value="authenticated">Authenticated Users</option>
+              <option value="academic">Academic Users Only</option>
+              <option value="private">Private</option>
+            </select>
+          </div>
+
+          <div class="form-group" id="visibility-group" style="display: none;">
+            <label for="visibility">Metadata Visibility</label>
+            <select id="visibility">
+              <option value="show" selected>Visible</option>
+              <option value="hide">Hidden</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="actions-panel">
+        <a href="#" class="btn btn-secondary">Cancel</a>
+        <button class="btn btn-primary">
+          <svg class="icon-svg" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"></path></svg>
+          Create bundle
+        </button>
+      </div>
+    </form>
+  </div>
+
+  <script>
+    function selectSource(source) {
+      document.querySelectorAll('.source-tab').forEach(tab => {
+        tab.classList.remove('active');
+      });
+      event.target.classList.add('active');
+      
+      const tree = document.getElementById('tree-browser');
+      if (source === 'local') {
+        tree.innerHTML = `
+          <ul class="external-source-tree__root" role="group">
+            <li class="external-source-tree__item" role="treeitem" aria-expanded="true">
+              <div class="external-source-tree__line" style="--external-tree-depth: 0;">
+                <button type="button" class="external-source-tree__toggle is-expanded" aria-label="Expand folder"><span aria-hidden="true">›</span></button>
+                <button type="button" class="external-source-tree__folder" disabled>
+                  <span class="external-source-tree__icon" aria-hidden="true"></span>
+                  <span>workspaces</span>
+                </button>
+              </div>
+              <ul class="external-source-tree__children" role="group">
+                <li class="external-source-tree__item" role="treeitem" aria-expanded="false" id="item-1">
+                  <div class="external-source-tree__line" style="--external-tree-depth: 1;">
+                    <button type="button" class="external-source-tree__toggle" disabled></button>
+                    <button type="button" class="external-source-tree__folder is-selected" onclick="selectFolder('item-1')">
+                      <span class="external-source-tree__icon" aria-hidden="true"></span>
+                      <span>interview-corpus-2026</span>
+                    </button>
+                  </div>
+                </li>
+                <li class="external-source-tree__item" role="treeitem" aria-expanded="false" id="item-2">
+                  <div class="external-source-tree__line" style="--external-tree-depth: 1;">
+                    <button type="button" class="external-source-tree__toggle" disabled></button>
+                    <button type="button" class="external-source-tree__folder" onclick="selectFolder('item-2')">
+                      <span class="external-source-tree__icon" aria-hidden="true"></span>
+                      <span>fieldwork-audio-july</span>
+                    </button>
+                  </div>
+                </li>
+              </ul>
+            </li>
+          </ul>
+        `;
+      } else if (source === 'cloud') {
+        tree.innerHTML = `
+          <ul class="external-source-tree__root" role="group">
+            <li class="external-source-tree__item" role="treeitem" aria-expanded="true">
+              <div class="external-source-tree__line" style="--external-tree-depth: 0;">
+                <button type="button" class="external-source-tree__toggle is-expanded"><span aria-hidden="true">›</span></button>
+                <button type="button" class="external-source-tree__folder" disabled>
+                  <span class="external-source-tree__icon" aria-hidden="true"></span>
+                  <span>Nextcloud</span>
+                </button>
+              </div>
+              <ul class="external-source-tree__children" role="group">
+                <li class="external-source-tree__item" role="treeitem" id="item-nc1">
+                  <div class="external-source-tree__line" style="--external-tree-depth: 1;">
+                    <button type="button" class="external-source-tree__toggle" disabled></button>
+                    <button type="button" class="external-source-tree__folder" onclick="selectFolder('item-nc1')">
+                      <span class="external-source-tree__icon" aria-hidden="true"></span>
+                      <span>Audio_Recordings</span>
+                    </button>
+                  </div>
+                </li>
+              </ul>
+            </li>
+          </ul>
+        `;
+      } else {
+        tree.innerHTML = `
+          <ul class="external-source-tree__root" role="group">
+            <li class="external-source-tree__item" role="treeitem" aria-expanded="true">
+              <div class="external-source-tree__line" style="--external-tree-depth: 0;">
+                <button type="button" class="external-source-tree__toggle is-expanded"><span aria-hidden="true">›</span></button>
+                <button type="button" class="external-source-tree__folder" disabled>
+                  <span class="external-source-tree__icon" aria-hidden="true"></span>
+                  <span>uploads-john-doe</span>
+                </button>
+              </div>
+              <ul class="external-source-tree__children" role="group">
+                <li class="external-source-tree__item" role="treeitem" id="item-ext1">
+                  <div class="external-source-tree__line" style="--external-tree-depth: 1;">
+                    <button type="button" class="external-source-tree__toggle" disabled></button>
+                    <button type="button" class="external-source-tree__folder" onclick="selectFolder('item-ext1')">
+                      <span class="external-source-tree__icon" aria-hidden="true"></span>
+                      <span>corpus_new</span>
+                    </button>
+                  </div>
+                </li>
+              </ul>
+            </li>
+          </ul>
+        `;
+      }
+    }
+
+    function selectFolder(id) {
+      document.querySelectorAll('.external-source-tree__folder').forEach(folder => {
+        folder.classList.remove('is-selected');
+      });
+      const clicked = document.getElementById(id).querySelector('.external-source-tree__folder');
+      clicked.classList.add('is-selected');
+    }
+
+    function selectMetadataOption(option) {
+      document.querySelectorAll('.option-card').forEach(card => {
+        card.classList.remove('selected');
+      });
+      
+      const card = event.currentTarget;
+      card.classList.add('selected');
+      card.querySelector('input[type="radio"]').checked = true;
+
+      document.getElementById('import-panel').style.display = option === 'import' ? 'block' : 'none';
+      document.getElementById('template-panel').style.display = option === 'template' ? 'block' : 'none';
+    }
+
+    function toggleVisibilityField() {
+      const policy = document.getElementById('access-policy').value;
+      const visibilityGroup = document.getElementById('visibility-group');
+      if (policy === 'private') {
+        visibilityGroup.style.display = 'block';
+      } else {
+        visibilityGroup.style.display = 'none';
+      }
+    }
+  </script>
+</body>
+</html>

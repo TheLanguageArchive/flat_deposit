@@ -71,6 +71,33 @@ class IngestFactory
     }
 
     /**
+     * Prepares a SIP and submits it to DoorKeeper without blocking for status.
+     */
+    protected function DoSipDispatch($SIP, $info)
+    {
+        try {
+            $this->factorySIP = $SIP;
+            $this->processLog = [];
+            $this->processLog['ingestInitiated'] = $this->factorySIP->init($info);
+            $this->processLog['authenticateUser'] = $this->factorySIP->authenticateUser();
+            $this->processLog['prepareSipData'] = $this->factorySIP->prepareSipData();
+            $this->processLog['validateResources'] = $this->factorySIP->validateResources();
+            $this->processLog['copyMetadata'] = $this->factorySIP->copyMetadata();
+            $this->processLog['addIsPartOfProperty'] = $this->factorySIP->addIsPartOfProperty();
+            $this->processLog['addResourcesToCmdi'] = $this->factorySIP->addResourcesToCmdi();
+            $this->processLog['generatePolicy'] = $this->factorySIP->generatePolicy();
+            $this->processLog['createBag'] = $this->factorySIP->createBag();
+            $this->processLog['dispatchDoorkeeper'] = $this->factorySIP->dispatchDoorkeeper();
+
+            return $this->factorySIP->getSipId();
+        } catch (IngestServiceException $exception) {
+            $this->factorySIP->logging('IngestServiceException for SIP ' . $SIP->getSipId() . ' : ' . $exception->getMessage());
+            $this->factorySIP->rollback($exception->getMessage());
+            throw $exception;
+        }
+    }
+
+    /**
      * public request for factory to ingest a sip
      *
      * @param $SIP
@@ -82,5 +109,10 @@ class IngestFactory
     public function RequestSipIngest($SIP, $info = [])
     {
         return $this->DoSipIngest($SIP, $info);
+    }
+
+    public function RequestSipDispatch($SIP, $info = [])
+    {
+        return $this->DoSipDispatch($SIP, $info);
     }
 }

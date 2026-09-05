@@ -42,12 +42,25 @@ class CmdiPresetLoader
         $block = static::getLoadedBlock($id);
         if (false !== $block) {
 
-            // loading block into form_state input array will trigger the formbuilder
-            // to create the necessary elements
+            // The submitted form values have already been populated by the time
+            // this AJAX rebuild reaches the form builder. Updating only the raw
+            // user input therefore leaves the old values in place when Drupal
+            // renders the rebuilt fields. Keep both representations in sync.
             $input = $form_state->getUserInput() ?? [];
             NestedArray::setValue($input['template_container']['elements'], $target_tree, $block['state']);
             $form_state->setUserInput($input);
 
+            $values = $form_state->getValues();
+            NestedArray::setValue($values['template_container']['elements'], $target_tree, $block['state']);
+            $form_state->setValues($values);
+
+            // FormBuilder constructs a fresh render array after this method has
+            // run. Remember the saved state so it can be applied to that array
+            // once it exists (see applyLoadedPreset()).
+            $form_state->set(['flat_cmdi_presets', 'loaded'], [
+                'tree' => $target_tree,
+                'state' => $block['state'],
+            ]);
             if (null !== $block['pressed']) {
 
                 // create pressedButtons form state if it doesn't exist
@@ -60,6 +73,51 @@ class CmdiPresetLoader
                 // create pressedButtons tree in form state pressedButtons for saved block
                 NestedArray::setValue($pressedButtons, $target_tree, $block['pressed']);
                 $form_state->set(['pressedButtons', 'template_container', 'elements'], $pressedButtons);
+            }
+        }
+    }
+
+    /**
+     * Applies a loaded preset to the newly generated CMDI render array.
+     */
+    public static function applyLoadedPreset(array &$elements, FormStateInterface $form_state)
+    {
+        $loaded = $form_state->get(['flat_cmdi_presets', 'loaded']);
+        if (!is_array($loaded) || empty($loaded['tree']) || !array_key_exists('state', $loaded)) {
+            return;
+        }
+
+        $exists = false;
+        $target = &NestedArray::getValue($elements, $loaded['tree'], $exists);
+        if (!$exists) {
+            return;
+        }
+
+        static::applyValues($target, $loaded['state']);
+    }
+
+    /**
+     * Writes saved values onto form elements, including during AJAX rebuilds.
+     */
+    private static function applyValues(array &$element, $state)
+    {
+        // Structural elements have a #type too, but their children carry the
+        // actual values. Applying #value to a fieldset prevents Drupal from
+        // rendering those children during an AJAX replacement.
+        $container_types = ['fieldset', 'container', 'details'];
+        if (isset($element['#type']) && !in_array($element['#type'], $container_types, true)) {
+            $element['#value'] = $state;
+            $element['#default_value'] = $state;
+            return;
+        }
+
+        if (!is_array($state)) {
+            return;
+        }
+
+        foreach ($state as $key => $value) {
+            if (isset($element[$key]) && is_array($element[$key])) {
+                static::applyValues($element[$key], $value);
             }
         }
     }

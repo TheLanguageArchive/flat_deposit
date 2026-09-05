@@ -11,9 +11,10 @@ use Drupal\Core\Ajax\AjaxResponse;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Ajax\RedirectCommand;
+use Drupal\flat_deposit\Ajax\RefreshHierarchyCommand;
 use Drupal\flat_deposit\Cmdi\Creator\CmdiCreator;
 use Drupal\flat_deposit\Cmdi\Creator\CmdiCreatorException;
-use Drupal\flat_deposit\Helper\FlatTuque;
+use Drupal\flat_deposit\Helper\FlatUtils;
 
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\HttpFoundation\Request;
@@ -46,6 +47,7 @@ class CollectionAddForm extends FormBase
 
   public function buildForm(array $form, FormStateInterface $form_state, $fedoraObject = NULL)
   {
+    $form['#attached']['library'][] = 'flat_deposit/bundle_status_refresh';
 
     $triggeringElement = $form_state->getTriggeringElement();
 
@@ -131,6 +133,7 @@ class CollectionAddForm extends FormBase
       $form['owner']['#disabled'] = TRUE;
     }
 
+    $form['trigger']['#weight'] = 30;
     $form['trigger']['select_profile_name'] = [
       '#title' => t('Which metadata profile do you want to use?'),
       '#type' => 'select',
@@ -151,6 +154,7 @@ class CollectionAddForm extends FormBase
     $form['cmdi_file'] = [
       '#type' => 'file',
       '#title' => t('Choose a file'),
+      '#weight' => 31,
       '#states' => [
         'visible' => [
           ':input[name="select_profile_name"]' => [
@@ -168,6 +172,7 @@ class CollectionAddForm extends FormBase
     $form['select_policy'] = [
       '#title' => t('Which access policy do you want to apply?'),
       '#type' => 'select',
+      '#weight' => 20,
       '#description' => t('Select which access policy should be applied as the default for bundles within this collection. "Public" materials can be accessed by anyone without having to log in. "Authenticated Users" means any user with a valid account for the archive. "Academic Users" are users that logs in with an academic account or whose academic status has been verified. "Private" means that the materials are only accessible to the depositor. Access policies can be refined later.'),
       '#required' => TRUE,
       '#options' => [
@@ -182,6 +187,7 @@ class CollectionAddForm extends FormBase
     $form['visibility'] = [
       '#title' => t('Visibility'),
       '#type' => 'select',
+      '#weight' => 21,
       '#description' => t('Hidden collections are not visible to anyone but the depositor and the archive managers. This is to be used only in cases in which the name or other metadata fields reveal too much information about work in progresss. The visibility will be applied to this collection and will be the default value for any sub-collections or bundles within this collection. Only materials with a private access policy can be hidden.'),
       '#required' => TRUE,
       '#options' => [
@@ -226,6 +232,7 @@ class CollectionAddForm extends FormBase
     $form['template_container'] = [
       '#type' => 'container',
       '#tree' => TRUE,
+      '#weight' => 40,
       '#attributes' => [
         'id' => [
           'template-form'
@@ -236,15 +243,15 @@ class CollectionAddForm extends FormBase
     // Hidden data about the parent collection: the islandora_object node the
     // add-collection route was invoked on (passed in by
     // CollectionController::addCollection()).
-    $parent_pid = NULL;
+    $parent_fid = NULL;
     $parent_nid = NULL;
     if ($fedoraObject instanceof \Drupal\node\NodeInterface) {
       $parent_nid = $fedoraObject->id();
-      if ($fedoraObject->hasField('field_pid') && !$fedoraObject->get('field_pid')->isEmpty()) {
-        $parent_pid = $fedoraObject->get('field_pid')->value;
+      if ($fedoraObject->hasField('field_fid') && !$fedoraObject->get('field_fid')->isEmpty()) {
+        $parent_fid = $fedoraObject->get('field_fid')->value;
       }
       else {
-        \Drupal::messenger()->addWarning(t('The parent collection %title has no PID (field_pid); the DoorKeeper will not be able to attach the new collection to it.', ['%title' => $fedoraObject->label()]));
+        \Drupal::messenger()->addWarning(t('The parent collection %title has no Fedora identifier (field_fid); the DoorKeeper will not be able to attach the new collection to it.', ['%title' => $fedoraObject->label()]));
       }
     }
 
@@ -252,7 +259,7 @@ class CollectionAddForm extends FormBase
     $form['data'] = [
       '#type' => 'value',
       '#value' => [
-        'fid' => $parent_pid,
+        'fid' => $parent_fid,
         'parent_nid' => $parent_nid,
       ],
     ];
@@ -267,6 +274,13 @@ class CollectionAddForm extends FormBase
         'effect' => 'fade',
       ],
     ];
+    $cancel_node = $fedoraObject instanceof \Drupal\node\NodeInterface ? $fedoraObject : \Drupal::routeMatch()->getParameter('node');
+    $cancel_url = $cancel_node instanceof \Drupal\node\NodeInterface
+      ? FlatUtils::repositoryUrl($cancel_node)->toString()
+      : \Drupal\Core\Url::fromRoute('flat_deposit.dashboard')->toString();
+    $form['Submit']['#weight'] = 1000;
+    $form['Submit']['#prefix'] = \Drupal\Core\Render\Markup::create('<div class="flat-deposit-actions-panel"><a href="' . htmlspecialchars($cancel_url, ENT_QUOTES, 'UTF-8') . '" class="flat-deposit-cancel-link">' . t('Cancel') . '</a>');
+    $form['Submit']['#suffix'] = '</div>';
 
     //********************************************************************
     // Generate profile specific form render array and attach to container
@@ -320,6 +334,7 @@ class CollectionAddForm extends FormBase
 
       // Attach form elements to base form
       $elements = $formBuilder->getForm();
+      \CmdiPresetManager::applyLoadedPreset($elements, $form_state);
 
       $form['template_container']['elements'] = $elements;
 
@@ -376,6 +391,9 @@ class CollectionAddForm extends FormBase
 
     // PID of the parent collection node, set in buildForm().
     $fid = $form_state->getValue(['data', 'fid']);
+    // Drupal node id of that same parent (also set in buildForm) — used for
+    // sibling-title uniqueness checks that were formerly Tuque queries.
+    $parent_nid = $form_state->getValue(['data', 'parent_nid']);
     // stop validation if errors have previously occurred
     if ($form_state->getErrors()) {
       return $form;
@@ -422,8 +440,9 @@ class CollectionAddForm extends FormBase
         //*******************//
         $title = $form_state->getValue(['template_container', 'elements', 'title_field', 0]);
 
-        // 1. Validate that no other collection at same collection with very similar name exists
-        $values = FlatTuque::getChildrenLabels($fid);
+        // 1. Validate that no sibling islandora_object under the same parent
+        // already has this title.
+        $values = $parent_nid ? FlatUtils::getChildrenTitles($parent_nid) : [];
 
         if ($values === false) {
           $form_state->setErrorByName('title', t('Unable to validate that collection name is unique at this location'));
@@ -504,7 +523,7 @@ class CollectionAddForm extends FormBase
         $template_xml = simplexml_load_file($profile_filename);
         $template_name = (string)$template_xml->xpath('/profileToDrupal/header/template_name')[0];
         $title_field = (string)$template_xml->xpath('/profileToDrupal/items/item[@id="title_field"]/@name')[0];
-        $values = FlatTuque::getChildrenLabels($fid);
+        $values = $parent_nid ? FlatUtils::getChildrenTitles($parent_nid) : [];
         $title = (string)$cmdi->xpath("/cmd:CMD/cmd:Components/cmd:$template_name/cmd:$title_field")[0];
         if (!$title) {
           //let's try without namespace
@@ -607,6 +626,10 @@ class CollectionAddForm extends FormBase
     \Drupal::messenger()->addMessage(t('New collection item has been created'));
 
     $response = new AjaxResponse();
+    $node = \Drupal::routeMatch()->getParameter('node');
+    if ($node) {
+      $response->addCommand(new RefreshHierarchyCommand($node->id()));
+    }
     //$response->addCommand(new RedirectCommand($target));
 
     return $response;
@@ -622,6 +645,18 @@ class CollectionAddForm extends FormBase
 
     \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'Helpers/CMDI/CmdiPreset/class.CmdiValueSyncer');
     \CmdiValueSyncer::sync($form, $form_state);
+
+    $triggeringElement = $form_state->getTriggeringElement();
+    if (($triggeringElement['#name'] ?? NULL) === 'submit' && !$form_state->hasAnyErrors()) {
+      $node = \Drupal::routeMatch()->getParameter('node');
+      $response = new AjaxResponse();
+      if ($node) {
+        $response->addCommand(new RefreshHierarchyCommand(
+          $node->id(),
+        ));
+      }
+      return $response;
+    }
 
     return $form;
   }

@@ -168,7 +168,7 @@ abstract class SIP
         $fileSystem->mkdir($resourceDir, NULL, TRUE);
 
         if (!file_exists($resourceDir)) {
-            throw new \IngestServiceException('Could not create resource directory at target location');
+            throw new \IngestServiceException('Could not create a directory for files at the target location');
         }
 
         $this->logging('Finishing copyMetadata');
@@ -191,7 +191,18 @@ abstract class SIP
             throw new \IngestServiceException($cmdi);
         }
 
-        $cmdi->addIsPartOfProperty($parentFid);
+        // Look up the parent's current handle (MdSelfLink) so the IsPartOf
+        // element carries a string Fedora actually knows. Deriving from the
+        // FID is unsafe: EPIC mints fresh handles per ingest.
+        $parent_handle = NULL;
+        $parent_nid = \Drupal\flat_deposit\Helper\FlatUtils::getParentNidByFid($parentFid);
+        if ($parent_nid !== false) {
+            $handle = \Drupal\flat_deposit\Helper\FlatUtils::getHandle($parent_nid);
+            if ($handle !== false) {
+                $parent_handle = $handle;
+            }
+        }
+        $cmdi->addIsPartOfProperty($parentFid, $parent_handle);
         $check = $cmdi->asXML($file_name);
 
         if ($check !== TRUE) {
@@ -329,6 +340,29 @@ abstract class SIP
     {
         $this->logging('Starting doDoorkeeper');
 
+        $this->dispatchDoorkeeper();
+
+        \Drupal::moduleHandler()->loadInclude('flat_deposit', 'php', '/Helpers/IngestService/Doorkeeper');
+        $dk = new \Doorkeeper();
+        $fid = $dk->checkStatus($this->sipId, 1800);
+
+        $this->fid = $fid;
+
+        $this->logging('Finishing doDoorkeeper');
+
+        return TRUE;
+    }
+
+    /**
+     * Hands the prepared SIP to DoorKeeper without waiting for completion.
+     *
+     * @return string
+     *   The SIP identifier used to poll DoorKeeper.
+     */
+    public function dispatchDoorkeeper()
+    {
+        $this->logging('Starting dispatchDoorkeeper');
+
         $query = $this->test ? 'validate resources' : NULL;
 
         $namespace = $this->namespace ? $this->namespace : NULL;
@@ -338,13 +372,10 @@ abstract class SIP
         \Drupal::moduleHandler()->loadInclude('flat_deposit', 'php', '/Helpers/IngestService/Doorkeeper');
         $dk = new \Doorkeeper();
         $dk->triggerServlet($this->sipId, $query, $namespace, $parentFid);
-        $fid = $dk->checkStatus($this->sipId, 1800);
 
-        $this->fid = $fid;
+        $this->logging('Finishing dispatchDoorkeeper');
 
-        $this->logging('Finishing doDoorkeeper');
-
-        return TRUE;
+        return (string) $this->sipId;
     }
 
 

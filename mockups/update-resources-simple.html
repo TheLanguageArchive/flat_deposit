@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Update Bundle Simple Mockup</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #fff;
+      --line: #e5e7eb;
+      --line-strong: #d1d5db;
+      --text: #111827;
+      --muted: #6b7280;
+      --soft: #f3f4f6;
+      --accent: #084c7c;
+      --accent-soft: #e6ecf4;
+      --green: #1b5e20;
+      --green-soft: #e8f5e9;
+      --red: #b91c1c;
+      --red-soft: #fef2f2;
+      --amber: #92400e;
+      --amber-soft: #fffbeb;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 14px;
+      line-height: 1.45;
+    }
+
+    .page {
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 24px;
+    }
+
+    .form {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 22px 24px 24px;
+    }
+
+    h1 {
+      margin: 0 0 18px;
+      font-size: 24px;
+      font-weight: 650;
+      letter-spacing: 0;
+    }
+
+    .status {
+      width: fit-content;
+      margin: 0 0 18px;
+      border: 1px solid #bcd3e5;
+      border-radius: 8px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      padding: 8px 12px;
+      font-weight: 650;
+    }
+
+    .form-item {
+      margin: 0 0 18px;
+    }
+
+    label,
+    legend {
+      display: block;
+      margin-bottom: 6px;
+      font-weight: 650;
+    }
+
+    input[type="text"],
+    select {
+      width: min(100%, 520px);
+      min-height: 36px;
+      border: 1px solid var(--line-strong);
+      border-radius: 6px;
+      background: #fff;
+      color: var(--text);
+      padding: 7px 10px;
+      font: inherit;
+    }
+
+    input[disabled],
+    select[disabled] {
+      background: var(--soft);
+      color: var(--muted);
+    }
+
+    .description {
+      margin: 5px 0 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    fieldset {
+      margin: 20px 0 0;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fff;
+      padding: 16px 18px 18px;
+    }
+
+    fieldset legend {
+      float: left;
+      width: 100%;
+      margin: 0 0 10px;
+      padding: 0;
+      font-size: 17px;
+    }
+
+    fieldset::after {
+      display: block;
+      clear: both;
+      content: "";
+    }
+
+    .fieldset-description {
+      margin: 0 0 14px;
+      color: var(--muted);
+    }
+
+    .two-col {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(180px, 260px);
+      gap: 14px;
+      align-items: end;
+    }
+
+    .subheading {
+      margin: 18px 0 8px;
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+    }
+
+    table {
+      width: 100%;
+      min-width: 600px;
+      border-collapse: collapse;
+    }
+
+    th,
+    td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--line);
+      text-align: left;
+      vertical-align: middle;
+    }
+
+    tr:last-child td {
+      border-bottom: 0;
+    }
+
+    th {
+      background: var(--soft);
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .remove-col {
+      width: 76px;
+      text-align: center;
+    }
+
+    .file {
+      font-weight: 500;
+    }
+
+    .note {
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .change {
+      display: inline-flex;
+      align-items: center;
+      min-height: 24px;
+      border-radius: 999px;
+      padding: 3px 9px;
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .change--add {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .change--replace {
+      background: var(--amber-soft);
+      color: var(--amber);
+    }
+
+    .change--remove {
+      background: var(--red-soft);
+      color: var(--red);
+    }
+
+    .change--keep {
+      background: var(--soft);
+      color: var(--muted);
+    }
+
+    input[type="checkbox"] {
+      width: 17px;
+      height: 17px;
+      margin: 0;
+      accent-color: var(--red);
+    }
+
+    input[type="checkbox"]:disabled {
+      opacity: 0.45;
+    }
+
+    .help {
+      margin: 12px 0 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin-top: 20px;
+      padding-top: 18px;
+      border-top: 1px solid var(--line);
+    }
+
+    .actions__spacer {
+      flex: 1 1 auto;
+    }
+
+    .button {
+      min-height: 34px;
+      border: 1px solid var(--line-strong);
+      border-radius: 8px;
+      background: var(--soft);
+      color: var(--text);
+      padding: 8px 16px;
+      font: inherit;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .button--next {
+      border-color: #2e7d32;
+      background: var(--green-soft);
+      color: var(--green);
+    }
+
+    .button--danger {
+      border-color: #fecaca;
+      background: var(--red-soft);
+      color: var(--red);
+    }
+
+    @media (max-width: 720px) {
+      .page {
+        padding: 12px;
+      }
+
+      .form {
+        padding: 18px 14px;
+      }
+
+      .two-col {
+        grid-template-columns: 1fr;
+      }
+
+      .actions,
+      .button {
+        width: 100%;
+      }
+
+      .actions__spacer {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <form class="form">
+      <h1>Update bundle Interview corpus 2024</h1>
+      <div class="status">Bundle status: Open</div>
+
+      <div class="form-item">
+        <label for="name">Name</label>
+        <input id="name" type="text" value="Interview corpus 2024" disabled>
+      </div>
+
+      <div class="form-item">
+        <label for="collection">Collection</label>
+        <select id="collection" disabled>
+          <option>Fieldwork recordings</option>
+        </select>
+      </div>
+
+      <fieldset>
+        <legend>Data directory</legend>
+        <p class="fieldset-description">Choose the folder containing new or replacement files.</p>
+        <div class="two-col">
+          <div class="form-item">
+            <label for="source">Source</label>
+            <select id="source">
+              <option>Local workspace</option>
+              <option>Nextcloud</option>
+              <option>External uploads</option>
+            </select>
+          </div>
+          <div class="form-item">
+            <label for="folder">Folder</label>
+            <select id="folder">
+              <option>updates / interview-corpus-2024</option>
+            </select>
+          </div>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Resources</legend>
+        <p class="fieldset-description">Review the files that will be added, replaced, or removed.</p>
+
+        <div class="subheading">Files in selected folder</div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>File</th>
+                <th>Change</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="file">interview-01.wav</td>
+                <td><span class="change change--replace">Replace existing</span></td>
+              </tr>
+              <tr>
+                <td class="file">interview-01-transcript.pdf</td>
+                <td><span class="change change--add">Add</span></td>
+              </tr>
+              <tr>
+                <td class="file">speaker-consent.txt</td>
+                <td><span class="change change--add">Add</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="subheading">Current resources in this bundle</div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th class="remove-col">Remove</th>
+                <th>File</th>
+                <th>Change</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="remove-col"><input type="checkbox" disabled></td>
+                <td>
+                  <div class="file">interview-01.wav</div>
+                  <div class="note">A file with this name is in the selected folder.</div>
+                </td>
+                <td><span class="change change--replace">Replace existing</span></td>
+              </tr>
+              <tr>
+                <td class="remove-col"><input type="checkbox"></td>
+                <td class="file">interview-02.wav</td>
+                <td><span class="change change--keep">Keep</span></td>
+              </tr>
+              <tr>
+                <td class="remove-col"><input type="checkbox" checked></td>
+                <td class="file">notes-old.docx</td>
+                <td><span class="change change--remove">Remove</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p class="help">A file with the same name as an existing resource will replace that resource automatically. Select only the existing resources you want to remove.</p>
+      </fieldset>
+
+      <div class="actions">
+        <button class="button">Edit metadata for bundle</button>
+        <button class="button button--next">Validate bundle</button>
+        <button class="button">Edit bundle properties</button>
+        <span class="actions__spacer"></span>
+        <button class="button button--danger">Delete bundle</button>
+      </div>
+    </form>
+  </main>
+</body>
+</html>

@@ -1,0 +1,586 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Update Bundle Resources Mockup</title>
+  <style>
+    :root {
+      --page: #f6f7f8;
+      --surface: #ffffff;
+      --surface-2: #f1f4f6;
+      --line: #d8dee4;
+      --line-strong: #b9c3ce;
+      --text: #18212b;
+      --muted: #5d6976;
+      --blue: #1f6fb2;
+      --blue-dark: #185a91;
+      --green: #26734d;
+      --amber: #9a5b00;
+      --red: #b3261e;
+      --red-bg: #fff1ef;
+      --green-bg: #edf8f2;
+      --amber-bg: #fff6e5;
+      --blue-bg: #eef6fc;
+      --shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background: var(--page);
+      color: var(--text);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 15px;
+      line-height: 1.45;
+    }
+
+    .page {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 28px 24px 40px;
+    }
+
+    .bundle-header {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      box-shadow: var(--shadow);
+      padding: 18px 20px;
+    }
+
+    .bundle-header__top {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 16px;
+      align-items: start;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 24px;
+      font-weight: 650;
+      letter-spacing: 0;
+    }
+
+    .bundle-header__meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .pill {
+      display: inline-flex;
+      min-height: 28px;
+      align-items: center;
+      gap: 7px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: var(--surface-2);
+      padding: 4px 10px;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .pill strong {
+      color: var(--text);
+      font-weight: 650;
+    }
+
+    .pill--open {
+      border-color: #a8d7bf;
+      background: var(--green-bg);
+      color: var(--green);
+    }
+
+    .next-step {
+      min-width: 260px;
+      border-left: 4px solid var(--blue);
+      background: var(--blue-bg);
+      padding: 10px 12px;
+      border-radius: 6px;
+    }
+
+    .next-step__label {
+      display: block;
+      color: var(--blue-dark);
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+
+    .next-step__value {
+      display: block;
+      margin-top: 2px;
+      font-weight: 650;
+    }
+
+    .section {
+      margin-top: 18px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      box-shadow: var(--shadow);
+    }
+
+    .section__header {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 16px;
+      align-items: center;
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .section h2 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 650;
+      letter-spacing: 0;
+    }
+
+    .section__hint {
+      margin: 4px 0 0;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .summary-strip {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      border-bottom: 1px solid var(--line);
+      background: #fbfcfd;
+    }
+
+    .summary-item {
+      min-height: 74px;
+      padding: 14px 18px;
+      border-right: 1px solid var(--line);
+    }
+
+    .summary-item:last-child {
+      border-right: 0;
+    }
+
+    .summary-item__number {
+      display: block;
+      font-size: 24px;
+      font-weight: 700;
+    }
+
+    .summary-item__label {
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .resource-group {
+      padding: 16px 20px 20px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .resource-group:last-child {
+      border-bottom: 0;
+    }
+
+    .resource-group__title {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+
+    .resource-group h3 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+    }
+
+    table {
+      width: 100%;
+      min-width: 720px;
+      border-collapse: collapse;
+      background: var(--surface);
+    }
+
+    th,
+    td {
+      padding: 11px 12px;
+      border-bottom: 1px solid var(--line);
+      text-align: left;
+      vertical-align: middle;
+    }
+
+    th {
+      background: var(--surface-2);
+      color: #354252;
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+
+    tr:last-child td {
+      border-bottom: 0;
+    }
+
+    .check-cell {
+      width: 86px;
+    }
+
+    .resource-name {
+      font-weight: 650;
+    }
+
+    .resource-path {
+      display: block;
+      margin-top: 2px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      min-height: 24px;
+      border-radius: 999px;
+      padding: 3px 9px;
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .badge--new {
+      background: var(--blue-bg);
+      color: var(--blue-dark);
+    }
+
+    .badge--replace {
+      background: var(--amber-bg);
+      color: var(--amber);
+    }
+
+    .badge--keep {
+      background: var(--surface-2);
+      color: var(--muted);
+    }
+
+    .badge--remove {
+      background: var(--red-bg);
+      color: var(--red);
+    }
+
+    .badge--ready {
+      background: var(--green-bg);
+      color: var(--green);
+    }
+
+    input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      accent-color: var(--red);
+    }
+
+    input[type="checkbox"]:disabled {
+      accent-color: #9da7b2;
+    }
+
+    .actions-section {
+      margin-top: 18px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      box-shadow: var(--shadow);
+      padding: 16px 20px;
+    }
+
+    .readiness {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 14px;
+      align-items: center;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .readiness h2 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    .readiness p {
+      margin: 4px 0 0;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .button-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      padding-top: 16px;
+    }
+
+    .button-row__spacer {
+      flex: 1 1 auto;
+    }
+
+    .button {
+      min-height: 38px;
+      border: 1px solid var(--line-strong);
+      border-radius: 6px;
+      background: var(--surface);
+      color: var(--text);
+      padding: 8px 13px;
+      font: inherit;
+      font-weight: 650;
+      cursor: default;
+    }
+
+    .button--primary {
+      border-color: var(--blue);
+      background: var(--blue);
+      color: #fff;
+    }
+
+    .button--danger {
+      border-color: #efb1aa;
+      background: var(--red-bg);
+      color: var(--red);
+    }
+
+    .button--disabled {
+      color: #8b96a3;
+      background: #eef1f4;
+    }
+
+    @media (max-width: 760px) {
+      .page {
+        padding: 16px 12px 28px;
+      }
+
+      .bundle-header__top,
+      .section__header,
+      .readiness {
+        grid-template-columns: 1fr;
+      }
+
+      .next-step {
+        min-width: 0;
+      }
+
+      .summary-strip {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .summary-item:nth-child(2) {
+        border-right: 0;
+      }
+
+      .summary-item:nth-child(-n+2) {
+        border-bottom: 1px solid var(--line);
+      }
+
+      .button-row {
+        align-items: stretch;
+      }
+
+      .button,
+      .button-row__spacer {
+        flex: 1 1 100%;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header class="bundle-header">
+      <div class="bundle-header__top">
+        <div>
+          <h1>Update bundle: Interview corpus 2024</h1>
+          <div class="bundle-header__meta">
+            <span class="pill pill--open">Status <strong>Open</strong></span>
+            <span class="pill">Collection <strong>Fieldwork recordings</strong></span>
+            <span class="pill">Source <strong>Workspace folder</strong></span>
+          </div>
+        </div>
+        <div class="next-step">
+          <span class="next-step__label">Next step</span>
+          <span class="next-step__value">Review resource changes, then validate</span>
+        </div>
+      </div>
+    </header>
+
+    <section class="section" aria-labelledby="resource-review-title">
+      <div class="section__header">
+        <div>
+          <h2 id="resource-review-title">Resource review</h2>
+          <p class="section__hint">Confirm which files will be added, replaced, kept, or removed in this update.</p>
+        </div>
+        <span class="badge badge--ready">Ready for review</span>
+      </div>
+
+      <div class="summary-strip">
+        <div class="summary-item">
+          <span class="summary-item__number">5</span>
+          <span class="summary-item__label">Archived resources</span>
+        </div>
+        <div class="summary-item">
+          <span class="summary-item__number">3</span>
+          <span class="summary-item__label">Staged files</span>
+        </div>
+        <div class="summary-item">
+          <span class="summary-item__number">1</span>
+          <span class="summary-item__label">Replacement</span>
+        </div>
+        <div class="summary-item">
+          <span class="summary-item__number">2</span>
+          <span class="summary-item__label">Marked for removal</span>
+        </div>
+      </div>
+
+      <div class="resource-group">
+        <div class="resource-group__title">
+          <h3>New or replacement files</h3>
+          <span class="badge badge--new">From selected folder</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>File</th>
+                <th>Planned change</th>
+                <th>Notes</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>
+                  <span class="resource-name">interview-01.wav</span>
+                  <span class="resource-path">Workspace / updates / interview-01.wav</span>
+                </td>
+                <td><span class="badge badge--replace">Replace</span></td>
+                <td>Same name as an archived resource. The existing identifier will be reused.</td>
+              </tr>
+              <tr>
+                <td>
+                  <span class="resource-name">interview-01-transcript.pdf</span>
+                  <span class="resource-path">Workspace / updates / interview-01-transcript.pdf</span>
+                </td>
+                <td><span class="badge badge--new">Add</span></td>
+                <td>New file added to the bundle.</td>
+              </tr>
+              <tr>
+                <td>
+                  <span class="resource-name">speaker-consent.txt</span>
+                  <span class="resource-path">Workspace / updates / speaker-consent.txt</span>
+                </td>
+                <td><span class="badge badge--new">Add</span></td>
+                <td>New file added to the bundle.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="resource-group">
+        <div class="resource-group__title">
+          <h3>Current resources in archive</h3>
+          <span class="badge badge--keep">Select resources to remove</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th class="check-cell">Remove</th>
+                <th>Resource</th>
+                <th>Planned change</th>
+                <th>Reason</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="check-cell"><input type="checkbox" disabled></td>
+                <td>
+                  <span class="resource-name">interview-01.wav</span>
+                  <span class="resource-path">hdl:1839/00-0000-0000-0001</span>
+                </td>
+                <td><span class="badge badge--replace">Will be replaced</span></td>
+                <td>A staged file has the same name.</td>
+              </tr>
+              <tr>
+                <td class="check-cell"><input type="checkbox"></td>
+                <td>
+                  <span class="resource-name">interview-02.wav</span>
+                  <span class="resource-path">hdl:1839/00-0000-0000-0002</span>
+                </td>
+                <td><span class="badge badge--keep">Keep</span></td>
+                <td>No staged file with this name.</td>
+              </tr>
+              <tr>
+                <td class="check-cell"><input type="checkbox" checked></td>
+                <td>
+                  <span class="resource-name">notes-old.docx</span>
+                  <span class="resource-path">hdl:1839/00-0000-0000-0003</span>
+                </td>
+                <td><span class="badge badge--remove">Will be removed</span></td>
+                <td>Selected for removal from the bundle.</td>
+              </tr>
+              <tr>
+                <td class="check-cell"><input type="checkbox" checked></td>
+                <td>
+                  <span class="resource-name">temporary-export.csv</span>
+                  <span class="resource-path">hdl:1839/00-0000-0000-0004</span>
+                </td>
+                <td><span class="badge badge--remove">Will be removed</span></td>
+                <td>Selected for removal from the bundle.</td>
+              </tr>
+              <tr>
+                <td class="check-cell"><input type="checkbox"></td>
+                <td>
+                  <span class="resource-name">readme.txt</span>
+                  <span class="resource-path">hdl:1839/00-0000-0000-0005</span>
+                </td>
+                <td><span class="badge badge--keep">Keep</span></td>
+                <td>No staged file with this name.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="actions-section" aria-labelledby="actions-title">
+      <div class="readiness">
+        <div>
+          <h2 id="actions-title">Ready to validate</h2>
+          <p>Metadata is present, the selected folder is readable, and the resource changes above will be included in validation.</p>
+        </div>
+        <span class="badge badge--ready">All checks available</span>
+      </div>
+      <div class="button-row">
+        <button class="button">Edit metadata</button>
+        <button class="button">Edit bundle properties</button>
+        <button class="button button--primary">Validate bundle</button>
+        <button class="button button--disabled">Archive bundle</button>
+        <span class="button-row__spacer"></span>
+        <button class="button button--danger">Delete bundle</button>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

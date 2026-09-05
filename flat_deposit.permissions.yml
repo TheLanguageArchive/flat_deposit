@@ -1,5 +1,7 @@
 use deposit module:
   title: 'Use FLAT Deposit'
+use external uploads:
+  title: 'Use external uploads as a bundle data source'
 admin deposit module:
   title: 'Administer FLAT Deposit'
 create flat deposit content:

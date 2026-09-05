@@ -51,6 +51,11 @@ class CmdiPresetManager
     {
         return \CmdiPresetLoader::load($form_state);
     }
+
+    public static function applyLoadedPreset(array &$elements, FormStateInterface $form_state)
+    {
+        \CmdiPresetLoader::applyLoadedPreset($elements, $form_state);
+    }
 }
 
 function flat_cmdi_presets_ajax_save_callback($form, &$form_state)

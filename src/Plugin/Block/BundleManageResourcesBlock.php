@@ -5,13 +5,14 @@ namespace Drupal\flat_deposit\Plugin\Block;
 use Drupal\Core\Access\AccessResult;
 use Drupal\Core\Block\BlockBase;
 use Drupal\Core\Session\AccountInterface;
+use Drupal\flat_deposit\Form\BundleManageResourcesBlockForm;
 
 /**
  * Provides form that displays resources to be added to a bundle
  *
  * @Block(
  *   id = "bundle_manage_resources_block",
- *   admin_label = @Translation("Bundle Manage Resources block"),
+ *   admin_label = @Translation("Bundle Manage Files block"),
  *   category = @Translation("Forms")
  * )
  */
@@ -23,8 +24,8 @@ class BundleManageResourcesBlock extends BlockBase
      */
     public function build()
     {
-        // Return the form @ Form/BundleManageResourcesBlockForm.php
-        return \Drupal::formBuilder()->getForm('Drupal\flat_deposit\Form\BundleManageResourcesBlockForm');
+        $bundle = \Drupal::routeMatch()->getParameter('flat_bundle');
+        return \Drupal::formBuilder()->getForm(BundleManageResourcesBlockForm::class, $bundle);
     }
 
     /**

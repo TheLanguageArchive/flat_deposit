@@ -3,6 +3,8 @@
 namespace Drupal\flat_deposit\Helper;
 
 use Drupal\Core\File\FileSystemInterface;
+use Drupal\flat_deposit\Entity\FlatBundle;
+use Drupal\flat_deposit\Entity\FlatBundleInterface;
 use Drupal\file\Entity\File;
 
 /**
@@ -12,6 +14,37 @@ use Drupal\file\Entity\File;
  */
 class FlatBundleHelper
 {
+
+    /**
+     * Loads the latest active update staging entity for an archived bundle.
+     */
+    public static function getActiveUpdateForFid(string $fid): ?FlatBundleInterface
+    {
+        if ($fid === '') {
+            return NULL;
+        }
+
+        $ids = \Drupal::entityQuery('flat_bundle')
+            ->accessCheck(FALSE)
+            ->condition('flat_type', 'update')
+            ->condition('flat_fid', $fid)
+            ->condition('flat_bundle_status', FlatBundle::STATUS_ARCHIVED, '<>')
+            ->sort('changed', 'DESC')
+            ->range(0, 1)
+            ->execute();
+
+        $id = reset($ids);
+        $bundle = $id ? \Drupal::entityTypeManager()->getStorage('flat_bundle')->load($id) : NULL;
+        return $bundle instanceof FlatBundleInterface ? $bundle : NULL;
+    }
+
+    /**
+     * Checks whether an archived bundle already has an update staging entity.
+     */
+    public static function hasActiveUpdateForFid(string $fid): bool
+    {
+        return self::getActiveUpdateForFid($fid) !== NULL;
+    }
 
     /**
      * Checks that combination of collection name and bundle is unique for a certain user.
@@ -145,8 +178,21 @@ class FlatBundleHelper
     public static function set_target_location($node, $data_type, $move_direction)
     {
         if ($data_type == 'metadata') {
-            $base = ($move_direction == 'freeze') ? 'freeze://metadata' : "metadata://";
-            $new_location = $base . '/' . $node->id() . '/record.cmdi';
+            if ($move_direction == 'freeze') {
+                $new_location = 'freeze://metadata/' . $node->id() . '/record.cmdi';
+            }
+            else {
+                // Return CMDI metadata to the directory it occupied before
+                // validation. This preserves the owner/collection/bundle
+                // staging layout and avoids creating orphaned ID directories.
+                $owner = $node->getOwner();
+                $collection = $node->get('flat_parent_title')->value;
+                if (!$owner || !$collection) {
+                    throw new FlatBundleException('Unable to determine the original metadata location');
+                }
+                $user_name = str_replace('@', '_at_', $owner->getAccountName());
+                $new_location = 'metadata://' . $user_name . '/' . $collection . '/' . $node->label() . '/record.cmdi';
+            }
 
             // data handling
         } else {

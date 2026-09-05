@@ -4,8 +4,10 @@ namespace Drupal\flat_deposit\Form\Entity;
 
 use Drupal\Core\Entity\ContentEntityForm;
 use Drupal\Core\Form\FormStateInterface;
+use Drupal\Component\Utility\Html;
 use Drupal\file\Entity\File;
 use Drupal\flat_deposit\Form\BundleMetadataAjaxHelper;
+use Drupal\flat_deposit\Helper\BundleDirectoryValidator;
 use Drupal\flat_deposit\Helper\FlatBundleHelper;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
@@ -31,11 +33,28 @@ class FlatBundleForm extends ContentEntityForm {
 
     $request = \Drupal::request();
     $embedded = (bool) $request->query->get('embedded')
-      || (bool) $request->query->get('ajax_flat_browser')
+      || (bool) $request->query->get('ajax_collection_browser')
+      || $request->isXmlHttpRequest()
       || $request->query->get('_wrapper_format') === 'drupal_ajax';
 
     $form['#prefix'] = '<div class="flat_bundle_form_wrapper">';
     $form['#suffix'] = '</div>';
+    // Both the new-bundle and embedded edit forms use this class. The compact
+    // metadata-and-access card is deliberately styled from the form root so
+    // it has exactly the same layout in either context.
+    $form['#attributes']['class'][] = 'flat-bundle-form';
+
+    // flat_browser posts this form through its own fetch-based AJAX layer.
+    // Validation failures do not reach save(), so render an error summary
+    // inside the returned form fragment instead of leaving it to page-level
+    // messages that may not be part of the AJAX replacement.
+    if ($embedded) {
+      $form['flat_deposit_form_messages'] = [
+        '#type' => 'status_messages',
+        '#weight' => -300,
+      ];
+      $form['#after_build'][] = [$this, 'addAjaxErrorSummary'];
+    }
 
     if ($embedded && !$this->entity->isNew()) {
       $form['#attributes']['class'][] = 'flat-deposit-pane-form';
@@ -53,6 +72,64 @@ class FlatBundleForm extends ContentEntityForm {
       ],
     ];
 
+    // Keep the primary fields in a predictable order. Avoid cross-field
+    // #prefix/#suffix wrappers here: base-field rendering can reorder widgets
+    // around hidden form tokens, and unmatched wrappers can close the <form>
+    // before later controls are rendered.
+    $form['title']['#weight'] = 1;
+    if (isset($form['flat_parent'])) {
+      $form['flat_parent']['#weight'] = 2;
+    }
+
+    $form['flat_cmdi_option']['#weight'] = 10;
+    $form['flat_policies']['#weight'] = 11;
+    $form['flat_cmdi_file']['#weight'] = 12;
+    $form['flat_metadata_visibility']['#weight'] = 13;
+
+    // The mockup presents metadata handling as a choice between three cards.
+    // Keep the existing values and element name, but render the widget as
+    // radios so CSS can expose the choices without custom JavaScript.
+    if (isset($form['flat_cmdi_option']['widget'])) {
+      $form['flat_cmdi_option']['widget']['#type'] = 'radios';
+      // The field widget normally adds an empty choice and its own heading.
+      // The compact card has a separate label and defaults to online metadata.
+      unset($form['flat_cmdi_option']['widget']['#empty_option'], $form['flat_cmdi_option']['widget']['#empty_value']);
+      $form['flat_cmdi_option']['widget']['#options'] = [
+        'new' => $this->t('Create online'),
+        'import' => $this->t('Import CMDI'),
+        'template' => $this->t('Use template'),
+      ];
+      $form['flat_cmdi_option']['widget']['#after_build'][] = [$this, 'addMetadataOptionDescriptions'];
+      $form['flat_cmdi_option']['widget']['#title_display'] = 'invisible';
+      // Converting the entity widget to radios bypasses the select widget's
+      // normal default-value handling. Preserve the choice already stored on
+      // an edit form, and default genuinely new bundles to online metadata.
+      $cmdi_option = (string) $this->entity->get('flat_cmdi_option')->value;
+      $form['flat_cmdi_option']['widget']['#default_value'] = in_array($cmdi_option, ['new', 'import', 'template'], TRUE)
+        ? $cmdi_option
+        : 'new';
+    }
+
+    $is_update_bundle = $this->entity->get('flat_type')->value === 'update';
+
+    // Do not show the empty choices Drupal adds to optional list fields.
+    foreach (['flat_policies' => 'public', 'flat_metadata_visibility' => 'show'] as $field => $default) {
+      if (!isset($form[$field]['widget'])) {
+        continue;
+      }
+      unset($form[$field]['widget']['#empty_option'], $form[$field]['widget']['#empty_value']);
+      if (!$is_update_bundle && $this->entity->isNew() && $this->entity->get($field)->isEmpty()) {
+        $form[$field]['widget']['#default_value'] = $default;
+      }
+    }
+    // New bundles need an initial policy. File-only updates preserve the ACL
+    // already stored in Fedora, so their hidden policy widget must not take
+    // part in validation.
+    if (!$is_update_bundle) {
+      $form['flat_policies']['#required'] = TRUE;
+      $form['flat_policies']['widget']['#required'] = TRUE;
+    }
+
     // Internal fields are never edited directly.
     foreach ([
       'flat_bundle_status',
@@ -66,6 +143,11 @@ class FlatBundleForm extends ContentEntityForm {
       'flat_deleted_resources',
       'flat_encrypted_resources',
       'flat_location',
+      // Legacy per-source path fields — retained as base fields for old
+      // bundles but never shown; the modernized form writes flat_original_path
+      // directly.
+      'flat_ws_path',
+      'flat_nc_path',
     ] as $field) {
       if (isset($form[$field])) {
         $form[$field]['#access'] = FALSE;
@@ -90,6 +172,19 @@ class FlatBundleForm extends ContentEntityForm {
       ],
     ];
 
+    if ($is_update_bundle) {
+      // An update is a resource replacement operation. The archived bundle's
+      // name, parent, access policy, metadata visibility, and CMDI must remain
+      // unchanged; only the data directory is selected for the new resources.
+      foreach (['title', 'flat_parent', 'flat_cmdi_option', 'flat_cmdi_file', 'flat_policies', 'flat_metadata_visibility'] as $field) {
+        if (isset($form[$field])) {
+          $form[$field]['#access'] = FALSE;
+        }
+      }
+      $form['flat_cmdi_file']['#disabled'] = TRUE;
+      $form['flat_cmdi_file']['#description'] = $this->t('The CMDI file is retained while updating an existing bundle.');
+    }
+
     // Collection selection: when the bundle was created via the add-bundle
     // route below a collection, the parent is preset and locked. Otherwise
     // offer the user's own active collections.
@@ -100,47 +195,174 @@ class FlatBundleForm extends ContentEntityForm {
       $form['flat_parent']['widget']['#options'] = ['_none' => $this->t('- Select a collection -')] + $this->getUserCollectionOptions();
     }
 
-    // External data is uploaded out-of-band below the user's directory in
-    // the configured external:// root. Let the depositor select that existing
-    // directory instead of silently creating a new empty directory on save.
-    $external_options = $this->getExternalDirectoryOptions();
-    $external_default = NULL;
-    if (!$this->entity->get('flat_original_path')->isEmpty()
-      && str_starts_with($this->entity->get('flat_original_path')->value, 'external://')) {
-      $external_default = $this->entity->get('flat_original_path')->value;
+    // The flat_source field is no longer chosen manually — it is derived from
+    // the scheme of the directory the user picks below. Keep it as a hidden
+    // base field so legacy branches on it (see FlatBundleHelper) still work.
+    if (isset($form['flat_source'])) {
+      $form['flat_source']['#access'] = FALSE;
     }
-    $form['external_source_browser'] = [
+
+    // Collect providers via hook_flat_deposit_directory_options. Each source
+    // module (flat_deposit external://, flat_workspaces local://, flat_nextcloud
+    // nextcloud://) contributes one entry gated on its own permission/config;
+    // the scheme of the chosen URI later routes save-time behavior.
+    $providers = $this->getAvailableDirectoryProviders();
+    $default_uri = $this->entity->get('flat_original_path')->isEmpty()
+      ? NULL
+      : $this->entity->get('flat_original_path')->value;
+    $default_source = $default_uri ? self::sourceForUri($default_uri) : NULL;
+
+    $form['bundle_source_browser'] = [
       '#type' => 'fieldset',
-      '#title' => $this->t('External data directory'),
-      '#description' => $this->t('Choose the folder containing the files for this bundle.'),
+      '#title' => $this->t('Data folder'),
+      '#description' => $is_update_bundle
+        ? $this->t('Choose the folder containing the files to be added to this bundle.')
+        : $this->t('Choose the folder containing the files for this bundle.'),
       '#weight' => 7,
-      '#states' => [
-        'visible' => [
-          ':input[name="flat_source"]' => ['value' => 'external'],
-        ],
-      ],
+      '#tree' => FALSE,
     ];
-    $form['external_source_browser']['external_source_path'] = [
-      '#type' => 'select',
-      '#title' => $this->t('Folder'),
-      '#options' => $external_options,
-      '#empty_option' => $external_options
-        ? $this->t('- Select a directory -')
-        : $this->t('- No directories available -'),
-      '#default_value' => $external_default,
-      '#parents' => ['external_source_path'],
-      '#attributes' => [
-        'class' => ['external-source-tree-source'],
-      ],
-      '#states' => [
-        'required' => [
-          ':input[name="flat_source"]' => ['value' => 'external'],
-        ],
-      ],
+
+    if (!$providers) {
+      // No source module contributed anything the user can pick.
+      $form['bundle_source_browser']['empty'] = [
+        '#markup' => '<p>' . $this->t('No data directories are available. Ask an administrator to enable a workspace or upload area.') . '</p>',
+      ];
+      return $form;
+    }
+
+    // Persist the resolved source id in a hidden field so validateForm can
+    // read whichever picker the user actually used.
+    $form['bundle_source_browser']['flat_deposit_source_id'] = [
+      '#type' => count($providers) > 1 ? 'radios' : 'hidden',
+      '#title' => $this->t('Source'),
+      '#options' => array_column($providers, 'label', 'id'),
+      '#default_value' => $default_source && isset($providers[$default_source])
+        ? $default_source
+        : (string) array_key_first($providers),
+      '#required' => count($providers) > 1,
+      '#parents' => ['flat_deposit_source_id'],
     ];
+
+    foreach ($providers as $id => $provider) {
+      $picker_default = ($id === $default_source) ? $default_uri : NULL;
+      $picker_titles = [
+        'cloud' => $this->t('Nextcloud folder'),
+        'local' => $this->t('Workspace folder'),
+        'external' => $this->t('External upload folder'),
+      ];
+      $picker = [
+        '#type' => 'select',
+        '#title' => $picker_titles[$id] ?? $this->t('Folder in @source', ['@source' => $provider['label']]),
+        '#options' => $provider['options'],
+        '#empty_option' => $provider['options']
+          ? $this->t('- Select a directory -')
+          : $this->t('- No directories available -'),
+        '#default_value' => $picker_default,
+        '#parents' => ['flat_deposit_picker', $id],
+      ];
+      if (count($providers) > 1) {
+        // Only the picker for the chosen source is shown. Keep native
+        // "required" off the select because the tree UI visually hides it;
+        // validateForm() reports the directory requirement server-side.
+        $picker['#states'] = [
+          'visible' => [':input[name="flat_deposit_source_id"]' => ['value' => $id]],
+        ];
+      }
+      $picker['#attributes']['class'][] = 'external-source-tree-source';
+      $form['bundle_source_browser']['picker_' . $id] = $picker;
+    }
+
+    if (!$is_update_bundle) {
+      // Keep the CMDI choice and access controls together. This is a visual
+      // grouping only: the field widgets retain their original element names
+      // and validation behaviour, including the visibility state that depends
+      // on a private access policy. File-only updates retain the archived
+      // metadata and policy, so they do not render this card at all.
+      $form['metadata_access'] = [
+        '#type' => 'fieldset',
+        '#title' => $this->t('Metadata & access'),
+        '#attributes' => [
+          'class' => ['card', 'flat-deposit-metadata-access'],
+        ],
+        '#weight' => 6,
+      ];
+      $form['metadata_access']['metadata'] = [
+        '#type' => 'container',
+        '#attributes' => ['class' => ['flat-deposit-metadata-options']],
+      ];
+      $form['metadata_access']['metadata']['label'] = [
+        '#markup' => '<div class="flat-deposit-field-label">' . $this->t('Metadata option') . '</div>',
+        '#weight' => -10,
+      ];
+      foreach (['flat_cmdi_option', 'flat_cmdi_file'] as $field) {
+        if (isset($form[$field])) {
+          $form['metadata_access']['metadata'][$field] = $form[$field];
+          unset($form[$field]);
+        }
+      }
+      $form['metadata_access']['access'] = [
+        '#type' => 'container',
+        '#attributes' => ['class' => ['flat-deposit-access-grid']],
+      ];
+      foreach (['flat_policies', 'flat_metadata_visibility'] as $field) {
+        if (isset($form[$field])) {
+          $form['metadata_access']['access'][$field] = $form[$field];
+          unset($form[$field]);
+        }
+      }
+    }
+
     $form['#attached']['library'][] = 'flat_deposit/external_source_tree';
+    $form['#attached']['library'][] = 'flat_deposit/buttons';
+    if ($embedded) {
+      $form['#attached']['library'][] = 'flat_deposit/bundle_form_messages';
+    }
 
     return $form;
+  }
+
+  /**
+   * Adds form-state errors to embedded AJAX rebuilds.
+   *
+   * flat_browser renders the rebuilt form fragment, not the page-level message
+   * region, so form errors must travel with the fragment itself.
+   */
+  public function addAjaxErrorSummary(array $form, FormStateInterface $form_state): array {
+    $errors = array_unique(array_map('strval', $form_state->getErrors()));
+    if (!$errors) {
+      return $form;
+    }
+
+    $summary = '<div class="messages messages--error alert alert-danger" role="alert">';
+    $summary .= '<strong>' . Html::escape((string) $this->t('Error message')) . '</strong>';
+    $summary .= '<ul>';
+    foreach ($errors as $error) {
+      $summary .= '<li>' . Html::escape($error) . '</li>';
+    }
+    $summary .= '</ul></div>';
+
+    $form['#prefix'] = $summary . ($form['#prefix'] ?? '');
+
+    return $form;
+  }
+
+  /**
+   * Adds accessible explanatory text to each CMDI handling option.
+   */
+  public function addMetadataOptionDescriptions(array $element, FormStateInterface $form_state): array {
+    $descriptions = [
+      'new' => $this->t('Enter metadata in an online form.'),
+      'import' => $this->t('Upload a CMDI file that already contains links to the files in the selected data folder.'),
+      'template' => $this->t('Upload a CMDI file; any links to files will be stripped and added again for the files in the selected data folder.'),
+    ];
+
+    foreach ($descriptions as $option => $description) {
+      if (isset($element[$option])) {
+        $element[$option]['#description'] = $description;
+      }
+    }
+
+    return $element;
   }
 
   /**
@@ -148,9 +370,26 @@ class FlatBundleForm extends ContentEntityForm {
    */
   protected function actions(array $form, FormStateInterface $form_state): array {
     $actions = parent::actions($form, $form_state);
+    if (isset($actions['submit'])) {
+      if ($this->entity->get('flat_type')->value === 'update') {
+        $actions['submit']['#value'] = $this->t('Update bundle');
+      }
+      else {
+        $actions['submit']['#value'] = $this->entity->isNew()
+          ? $this->t('Create bundle')
+          : $this->t('Save bundle');
+      }
+      $actions['submit']['#attributes']['class'][] = 'flat-deposit-create-bundle-button';
+    }
+    if (isset($actions['delete'])) {
+      $actions['delete']['#title'] = $this->t('Delete bundle');
+      $actions['delete']['#attributes']['class'][] = 'flat-deposit-delete-link';
+      $actions['delete']['#attributes']['class'][] = 'flat-deposit-button--danger';
+    }
     $request = \Drupal::request();
     $embedded = (bool) $request->query->get('embedded')
-      || (bool) $request->query->get('ajax_flat_browser')
+      || (bool) $request->query->get('ajax_collection_browser')
+      || $request->isXmlHttpRequest()
       || $request->query->get('_wrapper_format') === 'drupal_ajax';
 
     if ($embedded && !$this->entity->isNew() && isset($actions['submit'])) {
@@ -161,22 +400,103 @@ class FlatBundleForm extends ContentEntityForm {
       ];
     }
 
+    // New bundle forms render in the browser pane on initial page load and on
+    // AJAX validation rebuilds. Keep the same actions-panel wrapper in both
+    // cases so the Save button does not jump between layouts.
+    if (!$embedded || $this->entity->isNew()) {
+      // Return to the node from which the form was opened. The bundle's
+      // parent may be an ancestor collection, which is not necessarily the
+      // current browser context (for example, /node/72/add-bundle).
+      $route_node = \Drupal::routeMatch()->getParameter('node');
+      if ($route_node instanceof \Drupal\node\NodeInterface) {
+        $cancel_url = \Drupal\flat_deposit\Helper\FlatUtils::repositoryUrl($route_node)->toString();
+      }
+      else {
+        $parent = $this->entity->get('flat_parent')->entity;
+        $cancel_url = $parent
+          ? \Drupal\flat_deposit\Helper\FlatUtils::repositoryUrl($parent)->toString()
+          : \Drupal\Core\Url::fromRoute('flat_deposit.dashboard')->toString();
+      }
+      $cancel_link = '<a href="' . htmlspecialchars($cancel_url, ENT_QUOTES, 'UTF-8') . '" class="flat-deposit-cancel-link">' . $this->t('Cancel') . '</a>';
+      // Prefix opens the panel and injects the Cancel link before the buttons.
+      $actions['#prefix'] = \Drupal\Core\Render\Markup::create('<div class="flat-deposit-actions-panel">' . $cancel_link);
+      $actions['#suffix'] = '</div>';
+    }
+
     return $actions;
   }
 
   /**
-   * Returns external upload directories available to the current user.
+   * Collects providers from every source module that has directories to offer.
    *
-   * Directory values use the external:// stream-wrapper URI while labels are
-   * relative to the user's upload root. Symlinks are not followed.
+   * Each provider is one of the flat_source values ('external', 'local',
+   * 'cloud') so the picker maps 1:1 to the flat_source field. Providers with
+   * no options are dropped so the UI never shows an empty picker.
    *
-   * @return string[]
-   *   Directory labels keyed by external:// URI.
+   * @return array<string,array{id:string,label:string|\Drupal\Core\StringTranslation\TranslatableMarkup,options:array<string,string>}>
+   *   Providers keyed by source id, ordered by hook return order.
    */
-  protected function getExternalDirectoryOptions() {
-    $configured_root = $this->config('flat_deposit.settings')
+  protected function getAvailableDirectoryProviders(): array {
+    $account = $this->currentUser();
+    $providers = [];
+    foreach (\Drupal::moduleHandler()->invokeAll('flat_deposit_directory_options', [$account]) as $group) {
+      $id = $group['id'] ?? NULL;
+      $options = $group['options'] ?? [];
+      if (!$id || !is_array($options)) {
+        continue;
+      }
+      $options = $this->filterSelectableDirectoryOptions($options);
+      // Providers that return even an empty options array are kept — they
+      // represent a source the user is permitted to use, and the picker will
+      // surface "no directories available" instead of hiding the choice.
+      natcasesort($options);
+      $providers[$id] = [
+        'id' => (string) $id,
+        'label' => $group['label'] ?? $id,
+        'options' => $options,
+      ];
+    }
+    return $providers;
+  }
+
+  /**
+   * Keeps only directories the flat ingest workflow can accept.
+   *
+   * The custom tree will still render parent branches when a valid child
+   * directory remains, but those parent branches are no longer selectable.
+   */
+  protected function filterSelectableDirectoryOptions(array $options): array {
+    $file_system = \Drupal::service('file_system');
+    foreach ($options as $uri => $label) {
+      $realpath = $file_system->realpath($uri);
+      if (!$realpath || !is_dir($realpath)) {
+        unset($options[$uri]);
+        continue;
+      }
+
+      foreach (new \DirectoryIterator($realpath) as $item) {
+        if ($item->isDot() || $item->isLink()) {
+          continue;
+        }
+        if ($item->isDir()) {
+          unset($options[$uri]);
+          break;
+        }
+      }
+    }
+    return $options;
+  }
+
+  /**
+   * Returns external:// upload directories available to the current user.
+   *
+   * Invoked from flat_deposit_flat_deposit_directory_options() as the module's
+   * own contribution to the aggregated directory chooser.
+   */
+  public static function externalDirectoryOptions($account): array {
+    $configured_root = \Drupal::config('flat_deposit.settings')
       ->get('flat_deposit_general.external');
-    $user_name = str_replace('@', '_at_', $this->currentUser()->getAccountName());
+    $user_name = str_replace('@', '_at_', $account->getAccountName());
     $user_root = $configured_root ? rtrim($configured_root, '/') . '/' . $user_name : NULL;
 
     if (!$user_root || !is_dir($user_root) || !is_readable($user_root)) {
@@ -203,12 +523,10 @@ class FlatBundleForm extends ContentEntityForm {
     }
     catch (\UnexpectedValueException $exception) {
       \Drupal::logger('flat_deposit')->warning('Unable to list external upload directories for %user: %message', [
-        '%user' => $this->currentUser()->getAccountName(),
+        '%user' => $account->getAccountName(),
         '%message' => $exception->getMessage(),
       ]);
     }
-    natcasesort($options);
-
     return $options;
   }
 
@@ -246,17 +564,32 @@ class FlatBundleForm extends ContentEntityForm {
     $parent = $entity->get('flat_parent')->entity;
     $entity->set('flat_parent_title', $parent ? $parent->label() : 'unassigned');
 
-    $external_path = $form_state->getValue('external_source_path');
-    if ($external_path) {
-      // A directory chosen in the external-source browser is authoritative.
-      // This also protects against custom AJAX wrappers submitting a stale
-      // flat_source widget value while correctly submitting the directory.
-      $entity->set('flat_source', 'external');
-      $entity->set('flat_original_path', $external_path);
-      $entity->set('flat_location', $external_path);
+    $source_id = $form_state->getValue('flat_deposit_source_id');
+    $pickers = $form_state->getValue('flat_deposit_picker') ?? [];
+    $chosen_uri = $source_id && isset($pickers[$source_id]) ? $pickers[$source_id] : NULL;
+    if ($chosen_uri) {
+      // Derive the flat_source category from the stream-wrapper scheme so
+      // downstream branches (freeze/thaw, presave hooks in flat_workspaces /
+      // flat_nextcloud) still route by source.
+      $entity->set('flat_source', self::sourceForUri($chosen_uri));
+      $entity->set('flat_original_path', $chosen_uri);
+      $entity->set('flat_location', $chosen_uri);
     }
 
     return $entity;
+  }
+
+  /**
+   * Maps a stream-wrapper URI to a flat_source allowed value.
+   */
+  protected static function sourceForUri(string $uri): string {
+    if (str_starts_with($uri, 'local://')) {
+      return 'local';
+    }
+    if (str_starts_with($uri, 'nextcloud://')) {
+      return 'cloud';
+    }
+    return 'external';
   }
 
   /**
@@ -271,12 +604,21 @@ class FlatBundleForm extends ContentEntityForm {
     $is_update = $entity->get('flat_type')->value === 'update';
     $fid = $entity->get('flat_cmdi_file')->target_id;
 
-    if ($entity->get('flat_source')->value === 'external') {
-      $external_path = $entity->get('flat_original_path')->value;
-      $external_options = $this->getExternalDirectoryOptions();
-      if (!$external_path || !isset($external_options[$external_path])) {
-        $form_state->setErrorByName('external_source_path', $this->t('Select a valid external data directory.'));
+    $chosen_uri = $entity->get('flat_original_path')->value;
+    $source_id = $entity->get('flat_source')->value;
+    $error_element = 'bundle_source_browser';
+    if ($chosen_uri && $source_id) {
+      $providers = $this->getAvailableDirectoryProviders();
+      $available = $providers[$source_id]['options'] ?? [];
+      if (!isset($available[$chosen_uri])) {
+        $form_state->setErrorByName($error_element, $this->t('Select a valid data directory.'));
       }
+      else {
+        BundleDirectoryValidator::validate($chosen_uri, $entity, $form_state, $error_element);
+      }
+    }
+    else {
+      $form_state->setErrorByName($error_element, $this->t('Select a data directory.'));
     }
 
     if (in_array($cmdi_option, ['import', 'template'], TRUE) && !$is_update) {
@@ -373,7 +715,7 @@ class FlatBundleForm extends ContentEntityForm {
     $this->messenger()->addStatus($this->t('Bundle %title has been saved.', ['%title' => $entity->label()]));
     $request = \Drupal::request();
     $is_drupal_ajax = $request->query->get('_wrapper_format') === 'drupal_ajax';
-    $is_flat_browser_ajax = $request->query->get('ajax_flat_browser')
+    $is_flat_browser_ajax = $request->query->get('ajax_collection_browser')
       || $request->headers->get('X-Requested-With') === 'XMLHttpRequest';
     if ($is_drupal_ajax) {
       // A pane-embedded entity form uses Drupal's own AJAX pipeline. Its

@@ -1,5 +1,5 @@
 flat-modal:
-  version: 1.x
+  version: 1.30
   css:
     theme:
       css/flat-modal.css: {}
@@ -7,10 +7,11 @@ flat-modal:
     js/flat-modal.js: {}
   dependencies:
     - core/jquery
+    - core/drupal
     - core/drupalSettings
 
 external_source_tree:
-  version: 1.x
+  version: 1.0.3
   css:
     component:
       css/external_source_tree.css: {}
@@ -20,14 +21,31 @@ external_source_tree:
     - core/drupal
     - core/once
 
+bundle_form_messages:
+  version: 1.0.0
+  js:
+    js/bundle-form-messages.js: {}
+  dependencies:
+    - core/drupal
+    - core/once
+
 buttons:
-  version: 1.0.15
+  version: 1.0.53
   css:
     component:
       css/buttons.css: {}
 
+bundle_update_resources:
+  version: 1.0.3
+  js:
+    js/bundle-update-resources.js: {}
+  dependencies:
+    - core/drupal
+    - core/drupal.dialog
+    - core/once
+
 dashboard:
-  version: 1.0.9
+  version: 1.0.32
   css:
     component:
       css/dashboard.css: {}
@@ -39,7 +57,7 @@ dashboard:
     - core/once
 
 dashboard_live_status:
-  version: 1.0.1
+  version: 1.0.9
   js:
     js/dashboard-live-status.js: {}
   dependencies:
@@ -47,7 +65,7 @@ dashboard_live_status:
     - core/once
 
 bundle_status_refresh:
-  version: 1.0.0
+  version: 1.0.15
   js:
     js/bundle-status-refresh.js: {}
   dependencies:

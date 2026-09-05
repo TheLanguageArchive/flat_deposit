@@ -1,9 +1,71 @@
 .flat-modal-spinner {
   background-image: url(../Images/loader.gif);
   background-repeat: no-repeat;
-  background-attachment: fixed;
   background-position: center;
+  background-size: 32px 32px;
   height: 200px;
+}
+
+/* The site theme does not provide the Bootstrap modal backdrop/layout. */
+[data-role="flat-modal"].show {
+  position: fixed;
+  inset: 0;
+  z-index: 1060;
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 1rem;
+  /* Bootstrap supplies the backdrop. Keeping this transparent prevents the
+   * dialog from being dimmed by a second full-screen overlay. */
+  background: transparent;
+}
+
+[data-role="flat-modal"].show .modal-dialog {
+  width: min(32rem, 100%);
+  margin: 0;
+}
+
+[data-role="flat-modal"].show .modal-content {
+  border-color: #cbd5e1;
+  box-shadow: 0 20px 45px rgb(0 0 0 / 30%);
+}
+
+[data-role="flat-modal"].show .modal-header {
+  position: relative;
+  padding-right: 54px;
+}
+
+[data-role="flat-modal"].show .flat-deposit-modal-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--fb-text-main, #111827);
+}
+
+[data-role="flat-modal"].show .flat-deposit-modal-close svg {
+  width: 15px;
+  height: 15px;
+}
+
+body.dark-mode [data-role="flat-modal"].show .flat-deposit-modal-close {
+  color: var(--fb-text-main, #f5f5f5);
+}
+
+body.dark-mode [data-role="flat-modal"].show .modal-content {
+  border-color: #4b5563;
+  background: #242424;
+  color: #f5f5f5;
 }
 
 /**
@@ -51,6 +113,121 @@ div.card-header div.actions .dropdown button.dropdown-toggle {
 
 div.card-header div.actions .dropdown button.dropdown-toggle:after {
   border: none;
+}
+
+/* CMDI preset actions are compact icon-only controls in card headers. */
+div.card-header div.actions .flat-deposit-button-wrap {
+  margin: 0 0 0 0.35rem;
+}
+
+div.card-header div.actions .flat-deposit-button-wrap > button.flat-deposit-button.dropdown-toggle {
+  width: 34px;
+  min-width: 34px;
+  min-height: 34px;
+  padding: 0 !important;
+}
+
+#flat_cmdi_form_wrapper div.card-header div.actions .flat-deposit-button-wrap > button.flat-deposit-button.dropdown-toggle {
+  width: 34px;
+  min-width: 34px;
+  padding: 0 !important;
+}
+
+/* The header trigger is 24px square. Position its 16px SVG explicitly so it
+ * does not retain the 34px-button offset used by regular text buttons. */
+#flat_cmdi_form_wrapper div.card-header div.actions .flat-deposit-button-wrap > .flat-deposit-button__icon {
+  left: 4px;
+  top: 4px;
+}
+
+div.card-header div.actions .dropdown-menu.show {
+  display: block;
+}
+
+div.card-header div.actions .dropdown-menu {
+  margin-top: 0.35rem;
+}
+
+div.card-header div.actions ul.dropdown-menu {
+  min-width: 15rem;
+  padding: 0.35rem;
+}
+
+/* The preset selector is a genuine Drupal AJAX form element, styled like the
+ * neighbouring Flat default button. */
+body form select.flat-cmdi-preset-load-select {
+  display: inline-block !important;
+  width: 34px !important;
+  min-width: 34px !important;
+  max-width: 34px !important;
+  height: 34px !important;
+  min-height: 34px !important;
+  margin: 0 .35rem 0 0 !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  color: transparent !important;
+  font-size: 0 !important;
+  cursor: pointer;
+  appearance: none !important;
+  border: 1px solid var(--fb-gray-300) !important;
+  border-radius: 8px !important;
+  background: var(--fb-gray-100) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23111827' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M8 6h12M8 12h12M8 18h12'/%3E%3Ccircle cx='4' cy='6' r='1'/%3E%3Ccircle cx='4' cy='12' r='1'/%3E%3Ccircle cx='4' cy='18' r='1'/%3E%3C/svg%3E") center / 1.2rem no-repeat !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .05) !important;
+}
+
+body form select.flat-cmdi-preset-load-select:hover,
+body form select.flat-cmdi-preset-load-select:focus {
+  border-color: var(--fb-gray-400) !important;
+  background-color: var(--fb-gray-200) !important;
+}
+
+.flat-cmdi-preset-load-select option { color: #212529; font-size: 1rem; }
+.flat-cmdi-preset-load-control { display: inline-block; position: relative; top: -5px; left: 16px; width: auto; margin: 0 .35rem 0 0 !important; line-height: 34px; vertical-align: middle; }
+
+body.dark-mode form select.flat-cmdi-preset-load-select {
+  background-color: var(--fb-gray-100) !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f5f5f5' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M8 6h12M8 12h12M8 18h12'/%3E%3Ccircle cx='4' cy='6' r='1'/%3E%3Ccircle cx='4' cy='12' r='1'/%3E%3Ccircle cx='4' cy='18' r='1'/%3E%3C/svg%3E") !important;
+}
+
+body.dark-mode form select.flat-cmdi-preset-load-select:hover,
+body.dark-mode form select.flat-cmdi-preset-load-select:focus { border-color: var(--fb-gray-400) !important; background-color: var(--fb-gray-200) !important; }
+
+/* The site theme targets selects with an ID-scoped rule. Match that
+ * specificity while retaining the shared Flat palette variables. */
+#flat_cmdi_form_wrapper select.flat-cmdi-preset-load-select {
+  border-color: var(--fb-gray-300) !important;
+  border-radius: 5px !important;
+  background-color: var(--fb-gray-100) !important;
+  background-position: center !important;
+}
+
+#flat_cmdi_form_wrapper select.flat-cmdi-preset-load-select:hover,
+#flat_cmdi_form_wrapper select.flat-cmdi-preset-load-select:focus {
+  border-color: var(--fb-gray-400) !important;
+  background-color: var(--fb-gray-200) !important;
+}
+
+html[data-bs-theme='dark'] .flat-cmdi-preset-load-select option {
+  color: #f8f9fa;
+  background-color: #343a40;
+}
+
+div.card-header div.actions ul.dropdown-menu > li {
+  align-items: center;
+  border-radius: 0.25rem;
+}
+
+div.card-header div.actions .flat-cmdi-preset-select {
+  flex: 1;
+  padding: 0.45rem 0.6rem;
+}
+
+div.card-header div.actions .flat-cmdi-preset-delete {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  min-height: 2rem;
 }
 
 div.card-header div.actions .dropdown .dropdown-menu {

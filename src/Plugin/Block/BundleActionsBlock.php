@@ -5,6 +5,9 @@ namespace Drupal\flat_deposit\Plugin\Block;
 use Drupal\Core\Access\AccessResult;
 use Drupal\Core\Block\BlockBase;
 use Drupal\Core\Session\AccountInterface;
+use Drupal\flat_deposit\Entity\FlatBundleInterface;
+use Drupal\flat_deposit\Form\BundleActionsBlockForm;
+use Drupal\flat_deposit\Form\BundleUpdateResourcesForm;
 
 /**
  * Provides Action buttons for FLAT Deposit Bundles
@@ -23,8 +26,16 @@ class BundleActionsBlock extends BlockBase
      */
     public function build()
     {
-        // Return the form @ Form/BundleActionsBlockForm.php
-        return \Drupal::formBuilder()->getForm('Drupal\flat_deposit\Form\BundleActionsBlockForm');
+        $bundle = \Drupal::routeMatch()->getParameter('flat_bundle');
+        $build = [];
+
+        if ($bundle instanceof FlatBundleInterface && $bundle->get('flat_type')->value === 'update') {
+            $build['update_resources'] = \Drupal::formBuilder()->getForm(BundleUpdateResourcesForm::class, $bundle);
+        }
+
+        $build['actions'] = \Drupal::formBuilder()->getForm(BundleActionsBlockForm::class, $bundle);
+
+        return $build;
     }
 
     /**

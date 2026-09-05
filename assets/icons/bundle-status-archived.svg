@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="64"
+     height="64"
+     viewBox="0 0 64 64"
+     fill="none"
+     stroke="currentColor"
+     stroke-width="2"
+     stroke-linecap="round"
+     stroke-linejoin="round">
+  <style>
+    .bundle-box__face { fill: currentColor; fill-opacity: 0.10; }
+    .bundle-box__tape { fill: currentColor; fill-opacity: 0.18; }
+  </style>
+  <path class="bundle-box__face" d="M8 21L32 9l24 12v27L32 60 8 48z"/>
+  <path d="M8 21l24 12 24-12M32 33v27"/>
+  <path class="bundle-box__tape" d="M25 12.5l24 12v9l-24-12z"/>
+</svg>

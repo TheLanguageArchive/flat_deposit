@@ -4,33 +4,40 @@
 
 .flat-deposit-dashboard-tabs {
   display: flex;
-  gap: 8px;
-  margin-bottom: 18px;
-  border-bottom: 1px solid var(--fb-border, #e5e7eb);
+  gap: var(--flat-space-4);
+  margin-bottom: var(--flat-space-5);
+  border-bottom: 1px solid var(--flat-color-border);
+}
+
+/* When relocated into the flat_browser top section, drop the outer margin so
+   the tabs sit flush with the band's bottom edge, mirroring .browser-tabs. */
+.fb-top-section .flat-deposit-dashboard-tabs--in-top {
+  margin: 0;
+  border-bottom: 0;
 }
 
 .flat-deposit-dashboard-tab {
   position: relative;
   display: inline-flex;
   align-items: center;
-  padding: 10px 14px;
+  padding: var(--flat-space-2) 0;
   border: 0;
-  border-radius: 8px 8px 0 0;
+  border-radius: 0;
   background: transparent;
-  color: var(--fb-text-muted, #6b7280);
-  font-size: 15px;
-  font-weight: 600;
+  color: var(--flat-color-text-muted);
+  font-size: var(--flat-font-size-sm);
+  font-weight: 500;
   cursor: pointer;
 }
 
 .flat-deposit-dashboard-tab:hover,
 .flat-deposit-dashboard-tab:focus-visible {
-  color: var(--fb-text-main, #111827);
+  color: var(--flat-color-text);
 }
 
 .flat-deposit-dashboard-tab.active {
-  background: var(--fb-top-section-bg, #f8f9fb);
-  color: var(--fb-accent, #084c7c);
+  background: transparent;
+  color: var(--flat-color-accent);
 }
 
 .flat-deposit-dashboard-tab.active::after {
@@ -39,7 +46,7 @@
   bottom: -2px;
   left: 0;
   height: 3px;
-  background: var(--fb-accent, #084c7c);
+  background: var(--flat-color-accent);
   content: '';
 }
 
@@ -53,14 +60,14 @@
 
 .flat-deposit-dashboard__table {
   width: 100%;
-  border: 1px solid var(--fb-border, #e5e7eb);
-  border-radius: 8px;
+  border: 1px solid var(--flat-color-border);
+  border-radius: var(--flat-radius-card);
   overflow: hidden;
 }
 
 .flat-deposit-dashboard__table thead {
-  background: var(--fb-gray-100, #f3f4f6);
-  color: var(--fb-text-main, #111827);
+  background: var(--flat-color-surface-muted);
+  color: var(--flat-color-text);
 }
 
 .flat-deposit-dashboard__table th,
@@ -82,17 +89,16 @@
   text-align: center;
 }
 
-.flat-deposit-dashboard__bundles-table input[type="checkbox"] {
-  width: 17px;
-  height: 17px;
+.flat-deposit-dashboard__selection-table input[type="checkbox"] {
   margin: 0;
-  accent-color: var(--fb-accent, #084c7c);
   cursor: pointer;
 }
 
-.flat-deposit-dashboard__bundles-table input[type="checkbox"]:disabled {
+.flat-deposit-dashboard__selection-table input[type="checkbox"]:disabled {
   cursor: not-allowed;
-  opacity: 0.45;
+  /* Disabled bundle rows remain non-interactive, but use the same control
+     surface as Reports rather than appearing like a different dark shade. */
+  opacity: 1;
 }
 
 .flat-deposit-dashboard__row--ineligible {
@@ -100,8 +106,36 @@
   background: var(--fb-gray-50, #f9fafb);
 }
 
+/* Once a batch action is selected, make rows that cannot receive that action
+ * visibly unavailable instead of leaving them almost indistinguishable from
+ * the eligible rows. The checkbox title supplies the specific reason. */
+.flat-deposit-dashboard__row--ineligible td {
+  background: #fff;
+  color: #6b7280;
+}
+
+.flat-deposit-dashboard__row--ineligible .flat-deposit-dashboard__selection--unavailable {
+  background-color: #fff !important;
+  border-color: #e5e7eb !important;
+}
+
+.flat-deposit-dashboard__row--eligible td {
+  background: #e5e7eb;
+}
+
+.flat-deposit-dashboard__row--eligible .flat-deposit-dashboard__selection--available {
+  background-color: #fff !important;
+  border-color: #bbb !important;
+}
+
+.flat-deposit-dashboard__row--eligible .flat-deposit-dashboard__selection--available:checked {
+  background-color: #475569 !important;
+  border-color: #334155 !important;
+}
+
 .flat-deposit-dashboard__batch-action-select {
-  width: min(100%, 320px);
+  width: 320px !important;
+  max-width: 100%;
 }
 
 .flat-deposit-dashboard__batch-actions {
@@ -109,4 +143,214 @@
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 14px;
+}
+
+.flat-deposit-dashboard__report-detail {
+  max-width: 860px;
+}
+
+.flat-deposit-dashboard__report-detail-content {
+  padding: 14px 0 4px;
+}
+
+.flat-deposit-dashboard__report-back {
+  display: inline-flex;
+  align-items: center;
+  margin: 0 0 16px;
+  padding: 7px 12px;
+  border: 1px solid var(--fb-gray-300, #d1d5db);
+  border-radius: 8px;
+  background: var(--fb-gray-100, #f3f4f6);
+  color: var(--fb-text-main, #111827);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.flat-deposit-dashboard__report-back:hover,
+.flat-deposit-dashboard__report-back:focus-visible {
+  border-color: var(--fb-gray-400, #9ca3af);
+  background: var(--fb-gray-200, #e5e7eb);
+}
+
+.flat-deposit-dashboard__report-title {
+  margin: 0 0 6px;
+  color: var(--fb-text-main, #111827);
+  font-size: 1.35rem;
+}
+
+.flat-deposit-dashboard__report-created,
+.flat-deposit-dashboard__report-loading {
+  margin: 0 0 16px;
+  color: var(--fb-text-muted, #6b7280);
+}
+
+/* The site-wide table rules provide light surfaces. Keep both dashboard tables
+ * (Bundles and Reports) within the dark browser palette instead. */
+body.dark-mode .flat-deposit-dashboard__table {
+  background: #1d1d1d !important;
+  border-color: #3f3f3f !important;
+  color: #e5e5e5;
+}
+
+body.dark-mode .flat-deposit-dashboard__table thead,
+body.dark-mode .flat-deposit-dashboard__table thead tr,
+body.dark-mode .flat-deposit-dashboard__table th {
+  background: #2d2d2d !important;
+  color: #f5f5f5 !important;
+}
+
+body.dark-mode .flat-deposit-dashboard__table tbody tr,
+body.dark-mode .flat-deposit-dashboard__table td {
+  background: #1d1d1d !important;
+  color: #e5e5e5;
+  border-bottom-color: #3f3f3f !important;
+}
+
+body.dark-mode .flat-deposit-dashboard__row--ineligible td {
+  background: #1d1d1d !important;
+  color: #9ca3af;
+}
+
+body.dark-mode .flat-deposit-dashboard__row--ineligible .flat-deposit-dashboard__selection--unavailable {
+  background-color: #474747 !important;
+  border-color: #94a3b8 !important;
+}
+
+body.dark-mode .flat-deposit-dashboard__row--eligible td {
+  background: #303030 !important;
+  color: #f5f5f5;
+}
+
+body.dark-mode .flat-deposit-dashboard__selection-table .flat-deposit-dashboard__row--eligible .flat-deposit-dashboard__selection--available {
+  background-color: #474747 !important;
+  border-color: #5a5a5a !important;
+}
+
+body.dark-mode .flat-deposit-dashboard__selection-table .flat-deposit-dashboard__row--eligible .flat-deposit-dashboard__selection--available:checked {
+  background-color: #075985 !important;
+  border-color: #0c4a6e !important;
+}
+
+/* Drupal's checkbox widget otherwise inherits the table's darkest surface. */
+body.dark-mode .flat-deposit-dashboard__selection-table input[type="checkbox"] {
+  color-scheme: dark;
+  background-color: #474747 !important;
+  border-color: #5a5a5a !important;
+}
+
+body.dark-mode .flat-deposit-dashboard__selection-table input[type="checkbox"]:checked {
+  background-color: #38bdf8 !important;
+  border-color: #38bdf8 !important;
+}
+
+/* The dashboard's emphasis rules override Bootstrap's checkbox background,
+ * so provide the checked glyph explicitly for both light and dark modes. */
+.flat-deposit-dashboard__selection-table .form-check-input[type="checkbox"]:checked {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill='none' stroke='%23fff' stroke-linecap='round' stroke-linejoin='round' stroke-width='3' d='m6 10 3 3 6-6'/%3E%3C/svg%3E") !important;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 11px;
+}
+
+/* Reports use the generic tableselect column, whose Bootstrap offset places
+ * its checkboxes against the left edge. Centre them in their wider column. */
+.flat-deposit-dashboard__table:not(.flat-deposit-dashboard__bundles-table) th.select-all,
+.flat-deposit-dashboard__table:not(.flat-deposit-dashboard__bundles-table) td.select-all {
+  text-align: center;
+}
+
+.flat-deposit-dashboard__table:not(.flat-deposit-dashboard__bundles-table) td .form-check {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  margin: 0;
+  padding-left: 0;
+}
+
+.flat-deposit-dashboard__table:not(.flat-deposit-dashboard__bundles-table) td .form-check-input[type="checkbox"] {
+  float: none;
+  margin: 0;
+  width: 15px;
+  height: 15px;
+}
+
+/* Keep the denser bundle table compact, with its controls slightly left of
+ * centre to align with its shorter first column. */
+.flat-deposit-dashboard__bundles-table tbody .form-check {
+  display: flex;
+  align-items: center;
+  min-height: 15px;
+  margin-bottom: 0;
+  padding-left: 20px;
+}
+
+.flat-deposit-dashboard__bundles-table tbody .form-check-input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+}
+
+/* Align the native Select all control with the smaller bundle checkboxes. */
+.flat-deposit-dashboard__table th.select-all input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  border: 1px solid #dee2e6;
+  border-radius: 4px;
+  background-color: #fff;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 11px;
+}
+
+.flat-deposit-dashboard__table th.select-all input[type="checkbox"]:checked {
+  border-color: var(--fb-accent, #084c7c);
+  background-color: var(--fb-accent, #084c7c);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23fff' stroke-linecap='round' stroke-linejoin='round' stroke-width='3' d='m3 8 3 3 7-7'/%3E%3C/svg%3E");
+}
+
+.flat-deposit-dashboard__bundles-table th.select-all input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  position: relative;
+  top: -2px;
+  left: 8px;
+  vertical-align: middle;
+}
+
+.flat-deposit-dashboard__table:not(.flat-deposit-dashboard__bundles-table) th.select-all input[type="checkbox"] {
+  position: relative;
+  top: -2px;
+  vertical-align: middle;
+}
+
+body.dark-mode .flat-deposit-dashboard__table th.select-all input[type="checkbox"] {
+  border-color: #5a5a5a;
+  background-color: #474747;
+}
+
+body.dark-mode .flat-deposit-dashboard__table th.select-all input[type="checkbox"]:checked {
+  border-color: #38bdf8;
+  background-color: #38bdf8;
+}
+
+.flat-deposit-dashboard__selection-table th.select-all input.flat-deposit-dashboard__selection--unavailable[type="checkbox"] {
+  border-color: #e5e7eb;
+}
+
+body.dark-mode .flat-deposit-dashboard__selection-table th.select-all input.flat-deposit-dashboard__selection--available[type="checkbox"] {
+  background-color: #474747;
+  border-color: #5a5a5a;
+}
+
+body.dark-mode .flat-deposit-dashboard__selection-table th.select-all input.flat-deposit-dashboard__selection--unavailable[type="checkbox"] {
+  background-color: #474747;
+  border-color: #94a3b8;
+}
+
+.flat-deposit-dashboard__table th.select-all,
+.flat-deposit-dashboard__table td.select-all {
+  vertical-align: middle;
 }

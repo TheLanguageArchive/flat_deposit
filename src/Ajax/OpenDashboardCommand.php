@@ -12,6 +12,9 @@ final class OpenDashboardCommand implements CommandInterface {
   public function __construct(
     private readonly int $parentId,
     private readonly string $dashboardUrl,
+    private readonly string $depositQueued = '',
+    private readonly string $depositNotice = '',
+    private readonly string $depositNoticeLabel = '',
   ) {}
 
   /**
@@ -22,6 +25,9 @@ final class OpenDashboardCommand implements CommandInterface {
       'command' => 'flatDepositOpenDashboard',
       'parentId' => $this->parentId,
       'dashboardUrl' => $this->dashboardUrl,
+      'depositQueued' => $this->depositQueued,
+      'depositNotice' => $this->depositNotice,
+      'depositNoticeLabel' => $this->depositNoticeLabel,
     ];
   }
 

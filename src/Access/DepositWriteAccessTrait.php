@@ -19,7 +19,12 @@ trait DepositWriteAccessTrait {
 
   /**
    * Whether $account may write to $node per the flat_permissions write policy
-   * (with hierarchy fallback). Administrators always pass.
+   * (with hierarchy fallback).
+   *
+   * Bypass roles (superuser, admin roles, configured write_bypass_roles) do
+   * NOT satisfy this check: creating or updating archival objects always
+   * requires the account to appear in the effective write policy of the target
+   * node itself.
    *
    * If flat_permissions is not installed there is no policy to evaluate, so we
    * return TRUE and let the caller's "use deposit module" permission remain the
@@ -32,11 +37,8 @@ trait DepositWriteAccessTrait {
    *   The account to check.
    */
   protected function accountHasNodeWriteAccess(NodeInterface $node, AccountInterface $account): bool {
-    if ($this->accountCanWriteAnywhere($account)) {
-      return TRUE;
-    }
-    if (function_exists('flat_permissions_write_access')) {
-      return (bool) flat_permissions_write_access($node->id(), $account);
+    if (function_exists('flat_permissions_write_access_policy_only')) {
+      return (bool) flat_permissions_write_access_policy_only($node->id(), $account);
     }
     return TRUE;
   }

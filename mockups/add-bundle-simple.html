@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Add Bundle Simple Mockup</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #fff;
+      --line: #e5e7eb;
+      --line-strong: #d1d5db;
+      --text: #111827;
+      --muted: #6b7280;
+      --soft: #f3f4f6;
+      --accent: #084c7c;
+      --accent-soft: #e6ecf4;
+      --green: #1b5e20;
+      --green-soft: #e8f5e9;
+      --red: #b91c1c;
+      --red-soft: #fef2f2;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 14px;
+      line-height: 1.45;
+    }
+
+    .page {
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 24px;
+    }
+
+    .mockup + .mockup {
+      margin-top: 28px;
+    }
+
+    .form {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 22px 24px 24px;
+    }
+
+    h1 {
+      margin: 0 0 18px;
+      font-size: 24px;
+      font-weight: 650;
+      letter-spacing: 0;
+    }
+
+    h2 {
+      margin: 0 0 14px;
+      font-size: 18px;
+      font-weight: 650;
+      letter-spacing: 0;
+    }
+
+    .status {
+      width: fit-content;
+      margin: 0 0 18px;
+      border: 1px solid #bcd3e5;
+      border-radius: 8px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      padding: 8px 12px;
+      font-weight: 650;
+    }
+
+    .form-item {
+      margin: 0 0 18px;
+    }
+
+    label,
+    legend {
+      display: block;
+      margin-bottom: 6px;
+      font-weight: 650;
+    }
+
+    input[type="text"],
+    select {
+      width: min(100%, 520px);
+      min-height: 36px;
+      border: 1px solid var(--line-strong);
+      border-radius: 6px;
+      background: #fff;
+      color: var(--text);
+      padding: 7px 10px;
+      font: inherit;
+    }
+
+    input[disabled],
+    select[disabled] {
+      background: var(--soft);
+      color: var(--muted);
+    }
+
+    .description {
+      margin: 5px 0 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    fieldset {
+      margin: 20px 0 0;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fff;
+      padding: 16px 18px 18px;
+    }
+
+    fieldset legend {
+      float: left;
+      width: 100%;
+      margin: 0 0 10px;
+      padding: 0;
+      font-size: 17px;
+    }
+
+    fieldset::after {
+      display: block;
+      clear: both;
+      content: "";
+    }
+
+    .fieldset-description {
+      margin: 0 0 14px;
+      color: var(--muted);
+    }
+
+    .two-col {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(180px, 260px);
+      gap: 14px;
+      align-items: end;
+    }
+
+    .radio-stack {
+      display: grid;
+      gap: 8px;
+      max-width: 520px;
+    }
+
+    .radio-row {
+      display: flex;
+      gap: 9px;
+      align-items: flex-start;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 9px 10px;
+    }
+
+    .radio-row input {
+      margin-top: 2px;
+    }
+
+    .radio-row strong {
+      display: block;
+      font-weight: 650;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+    }
+
+    table {
+      width: 100%;
+      min-width: 560px;
+      border-collapse: collapse;
+    }
+
+    th,
+    td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--line);
+      text-align: left;
+      vertical-align: middle;
+    }
+
+    tr:last-child td {
+      border-bottom: 0;
+    }
+
+    th {
+      background: var(--soft);
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .file {
+      font-weight: 500;
+    }
+
+    .note {
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin-top: 20px;
+      padding-top: 18px;
+      border-top: 1px solid var(--line);
+    }
+
+    .actions__spacer {
+      flex: 1 1 auto;
+    }
+
+    .button {
+      min-height: 34px;
+      border: 1px solid var(--line-strong);
+      border-radius: 8px;
+      background: var(--soft);
+      color: var(--text);
+      padding: 8px 16px;
+      font: inherit;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .button--next {
+      border-color: #2e7d32;
+      background: var(--green-soft);
+      color: var(--green);
+    }
+
+    .button--danger {
+      border-color: #fecaca;
+      background: var(--red-soft);
+      color: var(--red);
+    }
+
+    @media (max-width: 720px) {
+      .page {
+        padding: 12px;
+      }
+
+      .form {
+        padding: 18px 14px;
+      }
+
+      .two-col {
+        grid-template-columns: 1fr;
+      }
+
+      .actions,
+      .button {
+        width: 100%;
+      }
+
+      .actions__spacer {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <section class="mockup">
+      <form class="form">
+        <h1>Add bundle</h1>
+
+        <div class="form-item">
+          <label for="bundle-name">Name</label>
+          <input id="bundle-name" type="text" value="Interview corpus 2024">
+        </div>
+
+        <div class="form-item">
+          <label for="collection">Collection</label>
+          <select id="collection" disabled>
+            <option>Fieldwork recordings</option>
+          </select>
+        </div>
+
+        <fieldset>
+          <legend>Metadata</legend>
+          <p class="fieldset-description">Choose how the bundle metadata should be created.</p>
+          <div class="radio-stack">
+            <label class="radio-row">
+              <input type="radio" name="metadata" checked>
+              <span>
+                <strong>Fill in metadata online</strong>
+                <span class="description">Use the archive form after creating the bundle.</span>
+              </span>
+            </label>
+            <label class="radio-row">
+              <input type="radio" name="metadata">
+              <span>
+                <strong>Import a CMDI file</strong>
+                <span class="description">Upload an existing metadata file.</span>
+              </span>
+            </label>
+            <label class="radio-row">
+              <input type="radio" name="metadata">
+              <span>
+                <strong>Use a template</strong>
+                <span class="description">Start from a CMDI template.</span>
+              </span>
+            </label>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Access</legend>
+          <div class="two-col">
+            <div class="form-item">
+              <label for="policy">Access policy</label>
+              <select id="policy">
+                <option>Public</option>
+                <option>Authenticated Users</option>
+                <option>Academic Users</option>
+                <option>Private</option>
+              </select>
+              <p class="description">Access can be refined later if needed.</p>
+            </div>
+            <div class="form-item">
+              <label for="visibility">Metadata visibility</label>
+              <select id="visibility">
+                <option>Visible</option>
+                <option>Hidden</option>
+              </select>
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Data directory</legend>
+          <p class="fieldset-description">Choose the folder containing the files for this bundle.</p>
+          <div class="two-col">
+            <div class="form-item">
+              <label for="source">Source</label>
+              <select id="source">
+                <option>Local workspace</option>
+                <option>Nextcloud</option>
+                <option>External uploads</option>
+              </select>
+            </div>
+            <div class="form-item">
+              <label for="folder">Folder</label>
+              <select id="folder">
+                <option>interview-corpus-2024</option>
+              </select>
+            </div>
+          </div>
+        </fieldset>
+
+        <div class="actions">
+          <button class="button button--next">Create bundle</button>
+          <button class="button">Cancel</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="mockup">
+      <div class="form">
+        <h1>New bundle Interview corpus 2024</h1>
+        <div class="status">Bundle status: Open</div>
+
+        <fieldset>
+          <legend>Files in selected folder</legend>
+          <p class="fieldset-description">These files will be included when the bundle is validated.</p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>File</th>
+                  <th>Type</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="file">interview-01.wav</td>
+                  <td class="note">Audio</td>
+                </tr>
+                <tr>
+                  <td class="file">interview-01-transcript.pdf</td>
+                  <td class="note">PDF</td>
+                </tr>
+                <tr>
+                  <td class="file">speaker-consent.txt</td>
+                  <td class="note">Text</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </fieldset>
+
+        <div class="actions">
+          <button class="button">Edit metadata for bundle</button>
+          <button class="button button--next">Validate bundle</button>
+          <button class="button">Edit bundle properties</button>
+          <span class="actions__spacer"></span>
+          <button class="button button--danger">Delete bundle</button>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

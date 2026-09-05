@@ -78,6 +78,13 @@ class AdminForm extends ConfigFormBase
       '#required' => TRUE,
     ];
 
+    $form['general']['external_uploads_enabled'] = [
+      '#type' => 'checkbox',
+      '#title' => t('Enable external uploads as a bundle data source'),
+      '#description' => t('When disabled, External uploads are hidden from every user, including administrators.'),
+      '#default_value' => $general['external_uploads_enabled'] ?? TRUE,
+    ];
+
     $form['general']['metadata'] = [
       '#type' => 'textfield',
       '#title' => t('Metadata folder'),

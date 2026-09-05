@@ -11,9 +11,10 @@ use Drupal\Core\Ajax\AjaxResponse;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Ajax\RedirectCommand;
+use Drupal\Core\Url;
+use Drupal\flat_deposit\Ajax\RefreshHierarchyCommand;
 use Drupal\flat_deposit\Cmdi\Creator\CmdiCreator;
 use Drupal\flat_deposit\Cmdi\Creator\CmdiCreatorException;
-use Drupal\flat_deposit\Helper\FlatTuque;
 use Drupal\flat_deposit\Helper\FlatUtils;
 
 use Symfony\Component\DependencyInjection\ContainerInterface;
@@ -46,6 +47,7 @@ class CollectionUpdateForm extends FormBase
 
     public function buildForm(array $form, FormStateInterface $form_state, $fedoraObject = NULL)
     {
+        $form['#attached']['library'][] = 'flat_deposit/bundle_status_refresh';
 
 
         // @FIXME
@@ -62,15 +64,18 @@ class CollectionUpdateForm extends FormBase
 
         $collectionNode = \Drupal::routeMatch()->getParameter('node');
         $nid = $collectionNode->id();
+        $submitUrl = Url::fromRoute('flat_deposit.update_collection_submit', ['node' => $nid]);
+        $ajaxSubmitUrl = Url::fromRoute('flat_deposit.update_collection_submit', ['node' => $nid]);
+        $form['#action'] = $submitUrl->toString();
 
-        $cmdi_path = FlatUtils::getCmdiFile($nid);
+        $cmdi_xml = FlatUtils::getCmdiFile($nid);
 
-        if (!$cmdi_path) {
+        if (!$cmdi_xml) {
             \Drupal::messenger()->addMessage(t('No CMDI file found for this collection'), 'error');
             return $form;
         }
 
-        $inheritedData = \CmdiHandler::simplexml_load_cmdi_file($cmdi_path);
+        $inheritedData = \CmdiHandler::simplexml_load_cmdi_string($cmdi_xml);
 
         if ($inheritedData) {
             $profile = $inheritedData->getNameById();
@@ -87,13 +92,11 @@ class CollectionUpdateForm extends FormBase
             '#title' => t('Owner of the collection'),
             '#type' => 'textfield',
             '#required' => true,
-            '#default_value' => $user->getAccountName(),
-            '#disabled' => true,
+            '#default_value' => $collectionNode instanceof \Drupal\node\NodeInterface && $collectionNode->getOwner()
+                ? $collectionNode->getOwner()->getAccountName()
+                : $user->getAccountName(),
+            '#access' => false,
         );
-
-        if ($user->hasPermission('admin deposit module')) {
-            $form['owner']['#disabled'] = false;
-        }
 
         $form['select_profile_name'] = array(
             '#type' => 'hidden',
@@ -107,6 +110,7 @@ class CollectionUpdateForm extends FormBase
             '#required' => true,
             '#options' => array('public' => t('public'), 'authenticated' => t('authenticated users'), 'academic' => t('academic users'), 'private' => t('private')),
             '#empty_option' => t('-- Select a policy --'),
+            '#access' => false,
         );
 
         $form['visibility'] = array(
@@ -124,6 +128,7 @@ class CollectionUpdateForm extends FormBase
                     ':input[name="select_policy"]' => array('value' => 'private'),
                 ),
             ),
+            '#access' => false,
         );
 
         $form['template_container'] = array(
@@ -155,10 +160,18 @@ class CollectionUpdateForm extends FormBase
             '#value' => t('Submit'),
             '#ajax' => array(
                 'callback' => [$this, 'submitAjaxHandler'],
+                'url' => $ajaxSubmitUrl,
+                'options' => ['query' => ['ajax_form' => 1]],
                 'wrapper' => 'flat_cmdi_form_wrapper',
                 'effect' => 'fade',
             ),
         );
+        $cancel_url = $collectionNode instanceof \Drupal\node\NodeInterface
+            ? FlatUtils::repositoryUrl($collectionNode)->toString()
+            : Url::fromRoute('flat_deposit.dashboard')->toString();
+        $form['Submit']['#weight'] = 1000;
+        $form['Submit']['#prefix'] = \Drupal\Core\Render\Markup::create('<div class="flat-deposit-actions-panel"><a href="' . htmlspecialchars($cancel_url, ENT_QUOTES, 'UTF-8') . '" class="flat-deposit-cancel-link">' . t('Cancel') . '</a>');
+        $form['Submit']['#suffix'] = '</div>';
 
         //********************************************************************
         // Generate profile specific form render array and attach to container
@@ -198,6 +211,7 @@ class CollectionUpdateForm extends FormBase
 
             // Attach form elements to base form
             $elements = $formBuilder->getForm();
+            \CmdiPresetManager::applyLoadedPreset($elements, $form_state);
             $form['template_container']['elements'] = $elements;
 
             // check if everything worked as expected
@@ -217,6 +231,25 @@ class CollectionUpdateForm extends FormBase
         \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'Helpers/CMDI/CmdiPreset/class.CmdiValueSyncer');
         \CmdiValueSyncer::sync($form, $form_state);
 
+        // The AJAX callback response takes precedence over submitForm()'s
+        // return value, so send the browser refresh command from here.
+        if ($form_state->get('flat_deposit_ingest_succeeded') === TRUE && !$form_state->hasAnyErrors()) {
+            $node = \Drupal::routeMatch()->getParameter('node');
+            $response = new AjaxResponse();
+            if ($node) {
+                $response->addCommand(new RedirectCommand(Url::fromRoute(
+                    'flat_browser.repository',
+                    ['node' => (string) $node->get('field_fid')->value],
+                    ['query' => [
+                        'flat_deposit_poll_node' => $node->id(),
+                        'flat_deposit_poll_parent' => FlatUtils::getParentNid($node->id()) ?: 'root',
+                        'flat_deposit_poll_label' => (string) $form_state->getValue(['data', 'label']),
+                    ]],
+                )->toString()));
+            }
+            return $response;
+        }
+
         return $form;
     }
 
@@ -225,9 +258,12 @@ class CollectionUpdateForm extends FormBase
         // Only run the full validation and ingest when the Submit button was
         // pressed, not for the AJAX add/remove buttons of the template form.
         $triggeringElement = $form_state->getTriggeringElement();
-        if (null === $triggeringElement || !isset($triggeringElement['#name']) || $triggeringElement['#name'] !== 'submit') {
+        $isDedicatedSubmit = \Drupal::routeMatch()->getRouteName() === 'flat_deposit.update_collection_submit';
+        $isSubmitButton = isset($triggeringElement['#name']) && $triggeringElement['#name'] === 'submit';
+        if (!$isDedicatedSubmit && !$isSubmitButton) {
             return $form;
         }
+        $form_state->set('flat_deposit_ingest_succeeded', FALSE);
 
         // stop validation if errors have previously occurred
         if ($form_state->getErrors()) {
@@ -242,6 +278,9 @@ class CollectionUpdateForm extends FormBase
 
         // Validate if owner exists.
         $owner = $form_state->getValue('owner');
+        if (!$owner && $collectionNode instanceof \Drupal\node\NodeInterface && $collectionNode->getOwner()) {
+            $owner = $collectionNode->getOwner()->getAccountName();
+        }
         if (!\Drupal::entityTypeManager()->getStorage('user')->loadByProperties(['name' => $owner])) {
             $form_state->setErrorByName('owner', t('Specified owner is unknown'));
             return $form;
@@ -252,27 +291,30 @@ class CollectionUpdateForm extends FormBase
 
         $fid = $form_state->getValue(['data', 'fid']);
         $namespace = explode(':', $fid)[0];
-        $fidParent = FlatTuque::getIsPartOfCollection($fid);
+        // Resolve the parent via Drupal's field_member_of relation (mirror of
+        // the CMDI IsPartOf/isMemberOfCollection Fedora predicate).
+        $nid = \Drupal::routeMatch()->getParameter('node')->id();
+        $parentNid = FlatUtils::getParentNid($nid);
+        $fidParent = FlatUtils::getParentFid($nid);
 
         //*******************//
         // Title Validations //
         //*******************//
         $new_title = $form_state->getValue(['template_container', 'elements', 'title_field', 0]);
 
-        // 1. Title uniqueness validation.
-        // Gets fedoraObject->id of parent, uses this id to search all children (fObjects with isPartOfCollection attribute
-        // set to parent), extract their fedoraObject->label(s) and checks whether one of these labels is the same as the title
-        // for the current object.
-        // Note. Only do this if title has actually changed.
+        // 1. Title uniqueness validation among siblings under the same parent
+        // (islandora_object nodes with field_member_of pointing to $parentNid).
+        // Only run when the title has actually changed.
 
         $old_title = $form['template_container']['elements']['title_field'][0]['#default_value'];
 
         if ($old_title !== $new_title) {
-            $values = FlatTuque::getChildrenLabels($fidParent);
-
-            if ($values === false) {
-                $form_state->setErrorByName('title', t('Unable to validate that collection name is unique at this location'));
-                return $form;
+            if ($parentNid === false) {
+                // Top-level collection has no siblings to compare against, so
+                // the uniqueness check does not apply.
+                $values = [];
+            } else {
+                $values = FlatUtils::getChildrenTitles($parentNid);
             }
 
             if (in_array(strtoupper($new_title), array_unique(array_map('strtoupper', $values)))) {
@@ -317,8 +359,8 @@ class CollectionUpdateForm extends FormBase
         // former CMD datastream), so that the MdSelfLink and the Resources
         // section are preserved in the updated metadata.
         $nid = \Drupal::routeMatch()->getParameter('node')->id();
-        $cmdi_path = FlatUtils::getCmdiFile($nid);
-        $originalCmdi = $cmdi_path ? \CmdiHandler::simplexml_load_cmdi_file($cmdi_path) : null;
+        $cmdi_xml = FlatUtils::getCmdiFile($nid);
+        $originalCmdi = $cmdi_xml ? \CmdiHandler::simplexml_load_cmdi_string($cmdi_xml) : null;
         if (!$originalCmdi) {
             $form_state->setErrorByName('error', t('Unable to load the existing CMDI metadata of this collection'));
             return $form;
@@ -361,9 +403,9 @@ class CollectionUpdateForm extends FormBase
         \Drupal::moduleHandler()->loadInclude('flat_deposit', 'php', 'Helpers/IngestService/IngestClient');
 
         $options = [];
-        $options['policy'] = $form_state->getValue('select_policy');
         $options['content_type'] = 'flat_collection';
-        $options['visibility'] = $form_state->getValue('visibility');
+        // Update only metadata content; omitting policy and visibility keeps
+        // the collection's existing access settings unchanged.
 
         // Any failure in the deposit flow throws an IngestServiceException;
         // surface it as a form error so the update is reported as failed rather
@@ -375,10 +417,24 @@ class CollectionUpdateForm extends FormBase
             $form_state->setErrorByName('error', t('The collection could not be updated: @message', ['@message' => $exception->getMessage()]));
             return $form;
         }
+        catch (\Throwable $exception) {
+            \Drupal::logger('flat_deposit')->error('Unexpected DoorKeeper collection update failure for node @node: @message', [
+                '@node' => $nid,
+                '@message' => $exception->getMessage(),
+            ]);
+            $form_state->setErrorByName('error', t('The collection could not be updated because the archive service returned an unexpected error.'));
+            return $form;
+        }
+
+        if (trim((string) $fid) === '') {
+            $form_state->setErrorByName('error', t('The collection could not be updated because the archive service returned no object identifier.'));
+            return $form;
+        }
 
         $form_state->setValue(['data', 'fid'], (string) $fid);
         $form_state->setValue(['data', 'label'], $new_title);
         $form_state->setValue(['data', 'owner'], $owner);
+        $form_state->set('flat_deposit_ingest_succeeded', TRUE);
 
         return $form;
     }
@@ -388,11 +444,18 @@ class CollectionUpdateForm extends FormBase
      */
     public function submitForm(array &$form, FormStateInterface $form_state)
     {
+        if (\Drupal::request()->query->has('ajax_form') || \Drupal::request()->request->has('ajax_form')) {
+            $form_state->disableRedirect();
+        }
         //$target = 'islandora/object/' . $form_state->getValue(['data', 'fid']);
 
         \Drupal::messenger()->addMessage(t('Collection has been updated'));
 
         $response = new AjaxResponse();
+        $node = \Drupal::routeMatch()->getParameter('node');
+        if ($node) {
+            $response->addCommand(new RefreshHierarchyCommand($node->id()));
+        }
         //$response->addCommand(new RedirectCommand($target));
 
         return $response;

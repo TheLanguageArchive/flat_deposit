@@ -48,11 +48,11 @@ use Drupal\user\EntityOwnerTrait;
  *     },
  *   },
  *   links = {
- *     "canonical" = "/flat-bundle/{flat_bundle}",
- *     "add-form" = "/flat-bundle/add",
- *     "edit-form" = "/flat-bundle/{flat_bundle}/edit",
- *     "delete-form" = "/flat-bundle/{flat_bundle}/delete",
- *     "collection" = "/admin/content/flat-bundle",
+ *     "canonical" = "/deposit/bundle/{flat_bundle}",
+ *     "add-form" = "/deposit/bundle/add",
+ *     "edit-form" = "/deposit/bundle/{flat_bundle}/edit",
+ *     "delete-form" = "/deposit/bundle/{flat_bundle}/delete",
+ *     "collection" = "/admin/content/deposit-bundles",
  *   },
  * )
  */
@@ -66,6 +66,10 @@ class FlatBundle extends ContentEntityBase implements FlatBundleInterface {
   const STATUS_ARCHIVE_FAILED = 'archive_failed';
   const STATUS_VALIDATING = 'validating';
   const STATUS_VALID = 'valid';
+  const STATUS_ARCHIVING = 'archiving';
+  /**
+   * Legacy machine value retained for bundles queued before STATUS_ARCHIVING.
+   */
   const STATUS_PROCESSING = 'processing';
   const STATUS_ARCHIVED = 'archived';
 
@@ -116,8 +120,17 @@ class FlatBundle extends ContentEntityBase implements FlatBundleInterface {
       && !$this->isNew()
       && \Drupal::moduleHandler()->moduleExists('flat_browser')
       && !$this->get('flat_parent')->isEmpty()) {
+      $parent = $this->getParentNode();
+      if (!$parent || !$parent->hasField('field_fid') || $parent->get('field_fid')->isEmpty()) {
+        throw new \UnexpectedValueException(sprintf(
+          'Parent node %s of bundle %s has no field_fid value.',
+          $this->get('flat_parent')->target_id,
+          $this->id(),
+        ));
+      }
+
       return Url::fromRoute('flat_browser.bundle', [
-        'node' => $this->get('flat_parent')->target_id,
+        'node' => (string) $parent->get('field_fid')->value,
         'flat_bundle' => $this->id(),
       ], $options);
     }
@@ -190,6 +203,7 @@ class FlatBundle extends ContentEntityBase implements FlatBundleInterface {
         self::STATUS_ARCHIVE_FAILED => 'archiving failed',
         self::STATUS_VALIDATING => 'validating',
         self::STATUS_VALID => 'valid',
+        self::STATUS_ARCHIVING => 'archiving',
         self::STATUS_PROCESSING => 'processing',
         self::STATUS_ARCHIVED => 'archived',
       ])
@@ -261,10 +275,13 @@ class FlatBundle extends ContentEntityBase implements FlatBundleInterface {
       ->setLabel(t('Exception'));
 
     $fields['flat_deleted_resources'] = BaseFieldDefinition::create('string_long')
-      ->setLabel(t('Deleted resources'));
+      ->setLabel(t('Deleted files'));
 
     $fields['flat_encrypted_resources'] = BaseFieldDefinition::create('string_long')
-      ->setLabel(t('Encrypted resources'));
+      ->setLabel(t('Encrypted files'));
+
+    $fields['flat_previous_version_access'] = BaseFieldDefinition::create('string_long')
+      ->setLabel(t('Access choices for replaced file versions'));
 
     $fields['flat_fid_super'] = BaseFieldDefinition::create('string')
       ->setLabel(t('Super collection Fedora ID'))

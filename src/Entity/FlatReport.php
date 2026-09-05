@@ -42,9 +42,9 @@ use Drupal\user\EntityOwnerTrait;
  *     },
  *   },
  *   links = {
- *     "canonical" = "/flat-report/{flat_report}",
- *     "delete-form" = "/flat-report/{flat_report}/delete",
- *     "collection" = "/admin/content/flat-report",
+ *     "canonical" = "/deposit/report/{flat_report}",
+ *     "delete-form" = "/deposit/report/{flat_report}/delete",
+ *     "collection" = "/admin/content/deposit-reports",
  *   },
  * )
  */
@@ -65,17 +65,15 @@ class FlatReport extends ContentEntityBase implements ContentEntityInterface, En
   }
 
   /**
-   * Opens report canonical links in the FLAT Browser pane when available.
+   * Opens report canonical links in the dashboard reports tab.
    */
   public function toUrl($rel = 'canonical', array $options = []) {
-    if ($rel === 'canonical'
-      && !$this->isNew()
-      && \Drupal::moduleHandler()->moduleExists('flat_browser')) {
-      $root_id = \Drupal::config('flat_browser.settings')->get('root_node') ?: 1;
-      return Url::fromRoute('flat_browser.report', [
-        'node' => $root_id,
-        'flat_report' => $this->id(),
-      ], $options);
+    if ($rel === 'canonical' && !$this->isNew()) {
+      $options['query'] = ($options['query'] ?? []) + [
+        'dashboard_tab' => 'reports',
+        'deposit_report' => $this->id(),
+      ];
+      return Url::fromRoute('flat_deposit.dashboard', [], $options);
     }
 
     return parent::toUrl($rel, $options);
