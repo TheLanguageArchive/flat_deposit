@@ -13,17 +13,22 @@ final class RefreshHierarchyCommand implements CommandInterface {
     private readonly int|string $nodeId,
     private readonly ?string $expectedLabel = NULL,
     private readonly ?string $redirectUrl = NULL,
+    private readonly int|string|null $parentId = NULL,
+    private readonly bool $refreshBrowser = FALSE,
   ) {}
 
   /**
    * {@inheritdoc}
    */
   public function render(): array {
+    \Drupal\flat_deposit\Ingest\MetadataReady::queue($this->nodeId, $this->expectedLabel);
     return [
       'command' => 'flatDepositRefreshHierarchy',
       'nodeId' => $this->nodeId,
       'expectedLabel' => $this->expectedLabel,
       'redirectUrl' => $this->redirectUrl,
+      'parentId' => $this->parentId,
+      'refreshBrowser' => $this->refreshBrowser,
     ];
   }
 

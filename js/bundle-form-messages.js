@@ -17,17 +17,21 @@
           }
           slot = document.createElement('div');
           slot.className = 'collection-browser-messages';
-          main.insertBefore(slot, main.firstChild);
+          var topSection = main.querySelector('.fb-top-section');
+          main.insertBefore(slot, topSection ? topSection.nextSibling : main.firstChild);
         }
 
-        var messages = wrapper.querySelectorAll('[data-drupal-messages], [data-drupal-messages-fallback], .messages[role="alert"], .messages--error, .alert-danger[role="alert"]');
+        var messages = wrapper.querySelectorAll('[data-drupal-messages], [data-drupal-messages-fallback]');
+        if (!messages.length) {
+          messages = wrapper.querySelectorAll('.messages[role], .alert[role]');
+        }
         if (!messages.length) {
           return;
         }
 
         slot.innerHTML = '';
         messages.forEach(function (message) {
-          if ((message.innerText || message.textContent || '').trim() === '') {
+          if (!message.hasAttribute('data-drupal-messages') && !message.hasAttribute('data-drupal-messages-fallback') && (message.innerText || message.textContent || '').trim() === '') {
             return;
           }
           slot.appendChild(message);

@@ -1,5 +1,85 @@
 <?php
 
+use Drupal\Core\Entity\Entity\EntityFormDisplay;
+use Drupal\Core\Entity\Entity\EntityViewDisplay;
+use Drupal\field\Entity\FieldConfig;
+use Drupal\field\Entity\FieldStorageConfig;
+
+/**
+ * Ensures the per-user Nextcloud mapping exists on fresh installations.
+ */
+function flat_nextcloud_install() {
+    flat_nextcloud_ensure_user_fields();
+}
+
+/**
+ * Ensures the user mapping exists and is editable on existing sites.
+ */
+function flat_nextcloud_update_10003() {
+    flat_nextcloud_ensure_user_fields();
+    return t('Installed the Nextcloud user fields and exposed them on the user edit form.');
+}
+
+/**
+ * Adds missing field config without overwriting existing user values.
+ */
+function flat_nextcloud_ensure_user_fields(): void {
+    $fields = [
+        'nextcloud_integration' => [
+            'type' => 'boolean',
+            'label' => 'Nextcloud Integration',
+            'widget' => ['type' => 'boolean_checkbox', 'weight' => 10],
+        ],
+        'nextcloud_uid' => [
+            'type' => 'string',
+            'label' => 'Nextcloud UID',
+            'widget' => ['type' => 'string_textfield', 'weight' => 20],
+        ],
+    ];
+
+    $display = EntityFormDisplay::load('user.user.default');
+    if (!$display) {
+        $display = EntityFormDisplay::create([
+            'targetEntityType' => 'user',
+            'bundle' => 'user',
+            'mode' => 'default',
+            'status' => TRUE,
+        ]);
+    }
+
+    foreach ($fields as $name => $definition) {
+        if (!FieldStorageConfig::load("user.$name")) {
+            FieldStorageConfig::create([
+                'field_name' => $name,
+                'entity_type' => 'user',
+                'type' => $definition['type'],
+                'cardinality' => 1,
+            ])->save();
+        }
+        if (!FieldConfig::load("user.user.$name")) {
+            FieldConfig::create([
+                'field_name' => $name,
+                'entity_type' => 'user',
+                'bundle' => 'user',
+                'label' => $definition['label'],
+                'required' => FALSE,
+            ])->save();
+        }
+        if (!$display->getComponent($name)) {
+            $display->setComponent($name, $definition['widget']);
+        }
+    }
+    $display->save();
+
+    // The mapping is account configuration, not public profile content.
+    if ($view = EntityViewDisplay::load('user.user.default')) {
+        foreach (array_keys($fields) as $name) {
+            $view->removeComponent($name);
+        }
+        $view->save();
+    }
+}
+
 /**
  * Setting up/tearing down of flat_nextcloud module
  */
@@ -30,4 +110,38 @@ function flat_nextcloud_update_10001()
     if ($storage = \Drupal::entityTypeManager()->getStorage('field_storage_config')->load('node.flat_nc_path')) {
         $storage->delete();
     }
+}
+
+/**
+ * Remove the legacy shell command; SSH transport is fixed in code.
+ */
+function flat_nextcloud_update_10002()
+{
+    \Drupal::configFactory()->getEditable('flat_nextcloud.settings')
+        ->clear('occ_ssh_command')
+        ->save();
+    return t('Removed the configurable Nextcloud SSH command. The occ installation path remains configurable.');
+}
+
+/**
+ * Remove the data path now derived from FLAT_INGEST_DIR.
+ */
+function flat_nextcloud_update_10004()
+{
+    \Drupal::configFactory()->getEditable('flat_nextcloud.settings')
+        ->clear('data_dir')
+        ->save();
+    return t('Removed the Nextcloud data path; it is now derived from FLAT_INGEST_DIR.');
+}
+
+/**
+ * Remove the stored Nextcloud admin credentials; nothing reads them.
+ */
+function flat_nextcloud_update_10005()
+{
+    \Drupal::configFactory()->getEditable('flat_nextcloud.settings')
+        ->clear('admin_name')
+        ->clear('admin_pass')
+        ->save();
+    return t('Removed the unused Nextcloud admin name and password from the module settings.');
 }

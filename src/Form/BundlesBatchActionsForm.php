@@ -45,6 +45,13 @@ final class BundlesBatchActionsForm extends FormBase {
    * {@inheritdoc}
    */
   public function buildForm(array $form, FormStateInterface $form_state): array {
+    // The browser pane does not resolve Drupal's form-action placeholder.
+    // Both native and fetch submissions must target the dashboard controller.
+    $page = \Drupal::request()->query->get('page');
+    $form['#action'] = Url::fromRoute('flat_deposit.dashboard', [], [
+      // Rebuild the same tableselect options when submitting a later page.
+      'query' => $page !== NULL ? ['page' => $page] : [],
+    ])->toString();
     // Never restore a prior selection when this transient dashboard form is
     // revisited from browser history.
     $form['#attributes']['autocomplete'] = 'off';
@@ -95,6 +102,7 @@ final class BundlesBatchActionsForm extends FormBase {
 
     $form['bundles'] = [
       '#type' => 'tableselect',
+      '#multiple' => TRUE,
       '#header' => [
         'title' => $this->t('Name'),
         'parent' => $this->t('Part of collection'),
@@ -216,6 +224,13 @@ final class BundlesBatchActionsForm extends FormBase {
         $this->messenger()->addWarning($this->t('@bundle cannot be re-opened from status @status.', [
           '@bundle' => $bundle->label(),
           '@status' => $this->statusLabel($bundle->getStatus()),
+        ]));
+        continue;
+      }
+      // A job awaiting operator review keeps the bundle locked.
+      if ($bundle->isLockedForChanges()) {
+        $this->messenger()->addWarning($this->t('@bundle awaits review by the archive staff and cannot be re-opened yet.', [
+          '@bundle' => $bundle->label(),
         ]));
         continue;
       }

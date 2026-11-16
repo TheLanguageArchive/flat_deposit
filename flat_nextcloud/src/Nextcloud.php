@@ -48,6 +48,69 @@ class Nextcloud {
     return $options;
   }
 
+  /**
+   * Lists one level beneath the current user's files root, without recursion.
+   * Returns NULL when a requested parent escapes that root or is unavailable.
+   */
+  public static function listDirectoryChildren(AccountInterface $account, string $parent = ''): ?array {
+    $user = User::load($account->id());
+    if (!$user || !$user->hasField('nextcloud_integration') || !$user->get('nextcloud_integration')->value
+      || !$user->hasField('nextcloud_uid') || $user->get('nextcloud_uid')->isEmpty()) {
+      return NULL;
+    }
+    $uid = (string) $user->get('nextcloud_uid')->value;
+    $root = "nextcloud://$uid/files";
+    $parent = $parent ?: $root;
+    if ($parent !== $root && !str_starts_with($parent, $root . '/')) {
+      return NULL;
+    }
+    $relative = substr($parent, strlen($root));
+    if ($relative !== '' && (str_contains($relative, '\\')
+      || array_intersect(explode('/', ltrim($relative, '/')), ['', '.', '..']))) {
+      return NULL;
+    }
+    $root_path = \Drupal::service('file_system')->realpath($root);
+    $parent_path = \Drupal::service('file_system')->realpath($parent);
+    if (!$root_path || !$parent_path || !is_dir($parent_path)
+      || ($parent_path !== $root_path && !str_starts_with($parent_path, $root_path . DIRECTORY_SEPARATOR))) {
+      return NULL;
+    }
+
+    $children = [];
+    foreach (new \DirectoryIterator($parent_path) as $item) {
+      if ($item->isDot() || $item->isLink() || !$item->isDir()
+        || !self::hasValidDirectoryName($item->getFilename())) {
+        continue;
+      }
+      $children[] = [
+        'uri' => $parent . '/' . $item->getFilename(),
+        'label' => $item->getFilename(),
+      ];
+    }
+    usort($children, static fn(array $a, array $b): int => strnatcasecmp($a['label'], $b['label']));
+    return $children;
+  }
+
+  /**
+   * Checks a submitted Nextcloud selection without enumerating the tree.
+   */
+  public static function isUserDirectory(AccountInterface $account, string $uri): bool {
+    if (!$uri || !str_contains($uri, '/')) {
+      return FALSE;
+    }
+    $parent = substr($uri, 0, strrpos($uri, '/'));
+    $children = self::listDirectoryChildren($account, $parent);
+    if ($children === NULL) {
+      return FALSE;
+    }
+    foreach ($children as $child) {
+      if ($child['uri'] === $uri) {
+        return TRUE;
+      }
+    }
+    return FALSE;
+  }
+
   protected static function collectWritableSubdirs(string $current_uri, string $root_uri, string $label_prefix, array &$options): void {
     // Nextcloud files under {uid}/files/ are owned by that user by definition
     // (per-user storage silo), so listing is gated only on directory shape —

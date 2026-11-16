@@ -70,6 +70,9 @@ class BundleActionHelper
     public static function bundle_file_exists($nid)
     {
         $node = \Drupal::entityTypeManager()->getStorage('flat_bundle')->load($nid);
+        if (FlatBundleHelper::isFolderlessUpdate($node)) {
+            return TRUE;
+        }
         $location = $node->hasField('flat_location') ? $node->get('flat_location')->value : NULL;
 
         $exists = FALSE;
@@ -347,14 +350,24 @@ class BundleActionHelper
         return !empty($files_mismatch) ? $files_mismatch : FALSE;
     }
 
+    /**
+     * Whether the current user may validate or archive the bundle.
+     *
+     * The owner may; so may archive managers and administrators, matching
+     * the check BundleIngestProcessor applies to the requesting user.
+     * Permissions are checked by machine name (see flat_deposit.permissions.yml).
+     */
     public static function user_has_permissions($nid)
     {
-        $user_id = (int) \Drupal::currentUser()->id();
+        $account = \Drupal::currentUser();
         $node = \Drupal::entityTypeManager()->getStorage('flat_bundle')->load($nid);
+        if (!$node) {
+            return FALSE;
+        }
 
-        $owner_id = (int) $node->getOwnerId();
-
-        return $user_id === $owner_id or \Drupal::currentUser()->hasPermission('Administer FLAT Deposit');
+        return (int) $account->id() === (int) $node->getOwnerId()
+            || $account->hasPermission('manage all flat deposit content')
+            || $account->hasPermission('admin deposit module');
     }
 
     /**

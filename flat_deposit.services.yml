@@ -4,9 +4,7 @@ services:
 
   flat_deposit.bundle_ingest_processor:
     class: Drupal\flat_deposit\Ingest\BundleIngestProcessor
-    arguments: ['@entity_type.manager', '@module_handler', '@state', '@lock', '@file_system', '@logger.channel.flat_deposit']
-    tags:
-      - { name: event_subscriber }
+    arguments: ['@entity_type.manager', '@module_handler', '@flat_deposit.ingest_job_store', '@lock', '@file_system', '@logger.channel.flat_deposit', '@queue', '@database']
 
   logger.channel.flat_deposit:
     parent: logger.channel_base
@@ -36,3 +34,7 @@ services:
     class: Drupal\flat_deposit\Routing\FlatBundleCanonicalRouteSubscriber
     tags:
       - { name: event_subscriber }
+
+  flat_deposit.ingest_job_store:
+    class: Drupal\Core\KeyValueStore\DatabaseStorage
+    arguments: ['flat_deposit.ingest_jobs', '@serialization.phpserialize', '@database']

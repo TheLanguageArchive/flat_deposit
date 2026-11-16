@@ -9,6 +9,9 @@ use Drupal\Core\Entity\EntityTypeInterface;
 use Drupal\Core\Field\BaseFieldDefinition;
 use Drupal\Core\Url;
 use Drupal\flat_deposit\Helper\FlatBundleHelper;
+use Drupal\flat_deposit\Helper\StagingPath;
+use Drupal\flat_deposit\Helper\UnsafeStagingPathException;
+use Drupal\flat_deposit\Ingest\BundleIngestProcessor;
 use Drupal\user\EntityOwnerTrait;
 
 /**
@@ -25,6 +28,7 @@ use Drupal\user\EntityOwnerTrait;
  *   label_collection = @Translation("FLAT Bundles"),
  *   base_table = "flat_bundle",
  *   admin_permission = "admin deposit module",
+ *   internal = TRUE,
  *   entity_keys = {
  *     "id" = "id",
  *     "uuid" = "uuid",
@@ -74,6 +78,15 @@ class FlatBundle extends ContentEntityBase implements FlatBundleInterface {
   const STATUS_ARCHIVED = 'archived';
 
   /**
+   * Statuses in which a DoorKeeper job may be reading the staged data.
+   */
+  const PROCESSING_STATUSES = [
+    self::STATUS_VALIDATING,
+    self::STATUS_ARCHIVING,
+    self::STATUS_PROCESSING,
+  ];
+
+  /**
    * {@inheritdoc}
    */
   public function getStatus() {
@@ -85,6 +98,10 @@ class FlatBundle extends ContentEntityBase implements FlatBundleInterface {
    */
   public function setStatus($status) {
     $this->set('flat_bundle_status', $status);
+    if ($status === self::STATUS_OPEN) {
+      $this->set('flat_validated_sip_id', NULL);
+      $this->set('flat_validation_fingerprint', NULL);
+    }
     return $this;
   }
 
@@ -107,6 +124,63 @@ class FlatBundle extends ContentEntityBase implements FlatBundleInterface {
    */
   public function getTitle() {
     return $this->label();
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function isProcessing(): bool {
+    return in_array($this->getStatus(), self::PROCESSING_STATUSES, TRUE);
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function hasUnsettledJob(): bool {
+    if ($this->isNew() || !\Drupal::hasService('flat_deposit.ingest_job_store')) {
+      return FALSE;
+    }
+    $job = \Drupal::service('flat_deposit.ingest_job_store')
+      ->get(BundleIngestProcessor::JOB_KEY_PREFIX . $this->id());
+    return BundleIngestProcessor::jobBlocksChanges(is_array($job) ? $job : NULL);
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function isLockedForChanges(): bool {
+    return $this->isProcessing() || $this->hasUnsettledJob();
+  }
+
+  /**
+   * {@inheritdoc}
+   *
+   * Backstop for creation paths that do not run entity validation: a new or
+   * renamed bundle must never get a name that escapes its staging directory.
+   * Unchanged legacy names are left alone so status updates keep working.
+   */
+  public function preSave(EntityStorageInterface $storage) {
+    parent::preSave($storage);
+
+    $original = NULL;
+    if (!$this->isNew()) {
+      $original = method_exists($this, 'getOriginal') ? $this->getOriginal() : ($this->original ?? NULL);
+    }
+    foreach (['title' => 'bundle name', 'flat_parent_title' => 'collection name'] as $field => $what) {
+      $value = $this->get($field)->value;
+      if ($value === NULL || $value === '') {
+        continue;
+      }
+      if ($original && $original->get($field)->value === $value) {
+        continue;
+      }
+      try {
+        StagingPath::segment((string) $value, $what);
+      }
+      catch (UnsafeStagingPathException $exception) {
+        throw new \InvalidArgumentException($exception->getMessage(), 0, $exception);
+      }
+    }
   }
 
   /**
@@ -143,12 +217,28 @@ class FlatBundle extends ContentEntityBase implements FlatBundleInterface {
    *
    * Cleans up the bundle's staging directories when a user deletes a bundle.
    *
-   * Skipped for archived bundles: Bundle::finish() deletes the entity after a
-   * successful ingest, when the data has already been moved into the archive
+   * Skipped for archived bundles: the ingest pipeline deletes the entity after
+   * a successful ingest, when the data has already been moved into the archive
    * and must not be touched.
+   *
+   * Refuses to delete a bundle whose DoorKeeper job is unsettled (queued,
+   * running, finalizing or awaiting operator review). Unfreezing its data
+   * while DoorKeeper reads it can leave a partial ingest with no job record.
+   * Access control already forbids this; this is the backstop for races and
+   * programmatic deletes.
    */
   public static function preDelete(EntityStorageInterface $storage, array $entities) {
     parent::preDelete($storage, $entities);
+
+    // Check every entity before cleaning up any of them.
+    foreach ($entities as $entity) {
+      if ($entity->getStatus() !== self::STATUS_ARCHIVED && $entity->hasUnsettledJob()) {
+        throw new \RuntimeException(sprintf(
+          'Bundle %s cannot be deleted while its validation or archiving job is unsettled.',
+          $entity->id(),
+        ));
+      }
+    }
 
     foreach ($entities as $entity) {
       if ($entity->getStatus() === self::STATUS_ARCHIVED) {
@@ -160,16 +250,23 @@ class FlatBundle extends ContentEntityBase implements FlatBundleInterface {
         FlatBundleHelper::moveBundleData($entity, 'data', 'unfreeze');
       }
 
-      // Remove the metadata directory of this bundle. Use the owner (not the
-      // current user): a manager deleting someone else's bundle must clean
-      // the depositor's directory.
-      $owner = $entity->getOwner();
-      $parent_title = $entity->get('flat_parent_title')->value;
-      if ($owner && $parent_title) {
-        $metadata_dir = 'metadata://' . $owner->getAccountName() . '/' . $parent_title . '/' . $entity->label();
-        $file_system = \Drupal::service('file_system');
+      // Remove the metadata directory of this bundle. It belongs to the owner
+      // (not the current user): a manager deleting someone else's bundle must
+      // clean the depositor's directory. StagingPath refuses names that would
+      // address anything but this bundle's own directory.
+      if ($entity->getOwner() && $entity->get('flat_parent_title')->value) {
+        try {
+          $metadata_dir = StagingPath::bundleMetadataDirectory($entity);
+        }
+        catch (UnsafeStagingPathException $exception) {
+          \Drupal::logger('flat_deposit')->warning('Skipped metadata cleanup for bundle @id: @message', [
+            '@id' => $entity->id(),
+            '@message' => $exception->getMessage(),
+          ]);
+          continue;
+        }
         if (is_dir($metadata_dir)) {
-          $file_system->deleteRecursive($metadata_dir);
+          \Drupal::service('file_system')->deleteRecursive($metadata_dir);
         }
       }
     }
@@ -186,6 +283,8 @@ class FlatBundle extends ContentEntityBase implements FlatBundleInterface {
       ->setLabel(t('Name'))
       ->setRequired(TRUE)
       ->setSetting('max_length', 255)
+      // The name is a staging directory name (see StagingPath).
+      ->addPropertyConstraints('value', ['FlatDepositSafeStagingName' => []])
       ->setDisplayOptions('form', ['type' => 'string_textfield', 'weight' => 0])
       ->setDisplayOptions('view', ['label' => 'hidden', 'type' => 'string', 'weight' => 0]);
 
@@ -221,7 +320,8 @@ class FlatBundle extends ContentEntityBase implements FlatBundleInterface {
     $fields['flat_parent_title'] = BaseFieldDefinition::create('string')
       ->setLabel(t('Collection name'))
       ->setDescription(t('Denormalized label of the parent collection, used for staging directory paths.'))
-      ->setSetting('max_length', 255);
+      ->setSetting('max_length', 255)
+      ->addPropertyConstraints('value', ['FlatDepositSafeStagingName' => []]);
 
     $fields['flat_cmdi_file'] = BaseFieldDefinition::create('file')
       ->setLabel(t('Attached metadata file'))
@@ -258,11 +358,13 @@ class FlatBundle extends ContentEntityBase implements FlatBundleInterface {
     $fields['flat_policies'] = BaseFieldDefinition::create('list_string')
       ->setLabel(t('Access policy'))
       ->setSetting('allowed_values', [
+        'inherited' => 'Inherit from collection',
         'public' => 'Public',
         'authenticated' => 'Authenticated Users',
         'academic' => 'Academic Users',
         'private' => 'Private',
       ])
+      ->setDefaultValue('inherited')
       ->setDisplayOptions('form', ['type' => 'options_select', 'weight' => 2]);
 
     $fields['flat_metadata_visibility'] = BaseFieldDefinition::create('list_string')
@@ -273,6 +375,14 @@ class FlatBundle extends ContentEntityBase implements FlatBundleInterface {
 
     $fields['flat_bundle_exception'] = BaseFieldDefinition::create('string_long')
       ->setLabel(t('Exception'));
+
+    $fields['flat_validated_sip_id'] = BaseFieldDefinition::create('string')
+      ->setLabel(t('Validated DoorKeeper SIP ID'))
+      ->setSetting('max_length', 255);
+
+    $fields['flat_validation_fingerprint'] = BaseFieldDefinition::create('string')
+      ->setLabel(t('Validated SIP content fingerprint'))
+      ->setSetting('max_length', 64);
 
     $fields['flat_deleted_resources'] = BaseFieldDefinition::create('string_long')
       ->setLabel(t('Deleted files'));

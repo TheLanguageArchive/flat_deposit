@@ -86,6 +86,9 @@ class CmdiPresetLoader
         if (!is_array($loaded) || empty($loaded['tree']) || !array_key_exists('state', $loaded)) {
             return;
         }
+        // The preset belongs to this rebuild only. Keeping it in cached form
+        // state would replay it over edits made on later AJAX requests.
+        $form_state->set(['flat_cmdi_presets', 'loaded'], null);
 
         $exists = false;
         $target = &NestedArray::getValue($elements, $loaded['tree'], $exists);
@@ -97,7 +100,7 @@ class CmdiPresetLoader
     }
 
     /**
-     * Writes saved values onto form elements, including during AJAX rebuilds.
+     * Supplies preset defaults without locking fields in the cached form.
      */
     private static function applyValues(array &$element, $state)
     {
@@ -106,7 +109,8 @@ class CmdiPresetLoader
         // rendering those children during an AJAX replacement.
         $container_types = ['fieldset', 'container', 'details'];
         if (isset($element['#type']) && !in_array($element['#type'], $container_types, true)) {
-            $element['#value'] = $state;
+            // load() also updates raw input, which Drupal processes after this
+            // rebuild. A #value here would be cached and override later edits.
             $element['#default_value'] = $state;
             return;
         }

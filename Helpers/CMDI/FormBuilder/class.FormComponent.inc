@@ -1,5 +1,7 @@
 <?php
 
+use Drupal\flat_deposit\Form\CmdiFormAjax;
+
 spl_autoload_register('autoload_formcomponent');
 
 function autoload_formcomponent($class)
@@ -264,13 +266,14 @@ abstract class FormComponent
 
             $componentElements['add'] = array(
                 '#weight' => 999,
-                '#name' => $buttonId,
+                '#name' => $buttonId . '_add',
                 '#componentid' => $componentId,
+                '#flat_cmdi_action' => 'add',
                 '#type' => 'button',
                 '#value' => t('Add ' . $title),
                 '#access' => $isAccessible,
                 '#ajax' => array(
-                    'callback' => 'add_multival_to_cmdi_form_ajax',
+                    'callback' => [CmdiFormAjax::class, 'updateTemplate'],
                     'wrapper' => 'template-form',
                     'method' => 'replaceWith',
                     'event' => 'click',
@@ -283,15 +286,18 @@ abstract class FormComponent
             $isAccessible = $this->numberElements > $this->minNumberElements ? true : false;
             $componentElements['remove'] = array(
                 '#weight' => 999,
-                '#name' => $buttonId,
+                '#name' => $buttonId . '_remove',
                 '#componentid' => $componentId,
+                '#flat_cmdi_action' => 'remove',
                 '#type' => 'button',
                 '#value' => t('Remove ' . $title),
                 '#access' => $isAccessible,
                 '#ajax' => array(
-                    'callback' => 'remove_multival_from_cmdi_form_ajax',
+                    'callback' => [CmdiFormAjax::class, 'updateTemplate'],
                     'wrapper' => 'template-form',
                     'method' => 'replaceWith',
+                    'event' => 'click',
+                    'prevent' => 'submit click mousedown',
                     'effect' => 'fade',
                 ),
                 '#limit_validation_errors' => array(), // No elements will be validated

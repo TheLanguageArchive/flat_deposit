@@ -66,6 +66,10 @@ class Bundle extends SIP
         };
 
         $this->info = $info;
+        // The Drupal staging entity label is the authoritative bundle name.
+        // CMDI Name/Title fields describe metadata and may contain another
+        // value (including an internal UUID).
+        $this->info['bundle_name'] = (string) $this->node->label();
 
         // set status of bundle
         $status = $this->test ? FlatBundle::STATUS_VALIDATING : FlatBundle::STATUS_ARCHIVING;
@@ -135,13 +139,17 @@ class Bundle extends SIP
             return TRUE;
         }
 
-        $move = FlatBundleHelper::moveBundleData($this->node, 'data', 'freeze');
+        if (!FlatBundleHelper::isFolderlessUpdate($this->node)) {
+            $move = FlatBundleHelper::moveBundleData($this->node, 'data', 'freeze');
 
-        $this->node->set('flat_location', $move);
-        $this->node->save();
+            if (!$move) {
+                throw new \IngestServiceException('Unable to move bundle data to freeze');
+            }
 
-        if (!$move) {
-            throw new \IngestServiceException('Unable to move bundle data to freeze');
+            // Persist the frozen location only after a successful data move.
+            // A later metadata failure must still retain the actual data location.
+            $this->node->set('flat_location', $move);
+            $this->node->save();
         }
 
         if (!is_null($this->node->get('flat_cmdi_file')->value)) {
@@ -177,7 +185,7 @@ class Bundle extends SIP
 
         $files = [];
 
-        if (is_dir($location)) {
+        if ($location && is_dir($location)) {
             $files = \Drupal::service('file_system')->scanDirectory($location, '/.*/', array('min_depth' => 0));
         }
 
@@ -234,7 +242,9 @@ class Bundle extends SIP
             throw new \IngestServiceException('Unable to load record.cmdi file');
         }
 
-        $directory = $this->node->get('flat_location')->value;
+        $directory = FlatBundleHelper::isFolderlessUpdate($this->node)
+            ? NULL
+            : $this->node->get('flat_location')->value;
 
         try {
 
@@ -296,15 +306,12 @@ class Bundle extends SIP
     function generatePolicy()
     {
         if ($this->node->get('flat_type')->value === 'update') {
-            $ownerFile = dirname($this->cmdiTarget) . '/owner.properties';
-            $owner = str_replace(
-                ["\\", "\r", "\n"],
-                ["\\\\", "\\r", "\\n"],
-                (string) $this->owner
-            );
-            if (file_put_contents($ownerFile, 'owner.user.name=' . $owner . PHP_EOL) === false) {
-                throw new \IngestServiceException('Unable to write the owner override for the bundle update');
+            try {
+                \Drupal\flat_deposit\Ingest\RemovalAccessManifest::write($this->node, dirname($this->cmdiTarget));
+            } catch (\Throwable $exception) {
+                throw new \IngestServiceException($exception->getMessage());
             }
+            $this->writeOwnerOverride();
             $this->logging('Bundle update supplied no policy; retaining the existing Fedora ACL');
             return TRUE;
         }
@@ -328,27 +335,11 @@ class Bundle extends SIP
             $this->node->save();
         } else {
 
-            // DoorKeeper has successfully created the replacement OBJ
-            // mementos. Activate only explicit restricted snapshots; kept
-            // versions inherit their current policy dynamically.
-            $versionAccess = json_decode((string) $this->node->get('flat_previous_version_access')->value, TRUE) ?: [];
-            $versionPolicies = \Drupal::service('flat_permissions.version_policy_repository');
-            foreach ($versionAccess as $fileFid => $entry) {
-                if (($entry['mode'] ?? 'keep') === 'keep' || empty($entry['memento_timestamp']) || empty($entry['policy'])) {
-                    continue;
-                }
-                $versionPolicies->save(
-                    (string) $fileFid,
-                    (string) $entry['memento_timestamp'],
-                    $entry['policy'],
-                    ($entry['mode'] ?? 'keep') === 'restrict' ? 'restricted' : 'kept',
-                    isset($entry['source_nid']) ? (int) $entry['source_nid'] : NULL,
-                    (int) $this->node->getOwnerId(),
-                );
-            }
+            \Drupal\flat_deposit\Ingest\RemovalAccessManifest::activateVersionChoices($this->node);
 
             $file_system = \Drupal::service("file_system");
-            $dir = $file_system->realpath($this->node->get('flat_location')->value);
+            $location = $this->node->get('flat_location')->value;
+            $dir = $location ? $file_system->realpath($location) : FALSE;
 
             if ($dir && is_readable($dir) && count(scandir($dir)) == 2) {
                 $file_system->unlink($dir);
@@ -359,6 +350,7 @@ class Bundle extends SIP
             // directory cleanup (the data now lives in the archive).
             $this->node->set('flat_bundle_status', FlatBundle::STATUS_ARCHIVED);
             $this->node->save();
+            \Drupal\flat_deposit\Ingest\ArchiveCompletion::record($this->node, (string) $this->fid);
             $this->node->delete();
         }
 
@@ -403,6 +395,10 @@ class Bundle extends SIP
             $link
         );
 
+        if (!$succeeded && !empty($this->sipId)) {
+            $body .= '<p>Bundle Identifier: ' . htmlspecialchars((string) $this->sipId, ENT_QUOTES) . '</p>';
+        }
+
         if ($additional_message) {
             $messages = array_values(array_filter(array_map(
                 'trim',
@@ -414,7 +410,7 @@ class Bundle extends SIP
             }
             $body .= '</ul>';
             $body .= $this->test
-                ? '<p>Review the indicated metadata fields or files, save your changes, and validate the bundle again.</p>'
+                ? '<p>Review the reported issue(s) and try to validate the bundle again. If the issue(s) persist, please contact the archive staff and mention the Bundle Identifier shown above.</p>'
                 : '<p>You can retry archiving the bundle. If a system error continues, contact support.</p>';
         }
 

@@ -38,6 +38,11 @@ class BundleManageResourcesBlockForm extends FormBase
 
                 $files = [];
 
+                if (\Drupal\flat_deposit\Helper\FlatBundleHelper::isFolderlessUpdate($node)) {
+                    $form['flat_bundle_manage_resources']['#markup'] = '<p>' . $this->t('Only deleting existing files.') . '</p>';
+                    return $form;
+                }
+
                 if ($location) {
                     if (file_exists($location)) {
 
@@ -177,6 +182,10 @@ class BundleManageResourcesBlockForm extends FormBase
     {
 
         $node = \Drupal::routeMatch()->getParameter('flat_bundle');
+        if ($node instanceof \Drupal\flat_deposit\Entity\FlatBundleInterface && $node->isLockedForChanges()) {
+            $this->messenger()->addError($this->t('The bundle is being validated or archived, or awaits review by the archive staff.'));
+            return;
+        }
 
         $marked = [];
 

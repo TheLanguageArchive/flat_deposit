@@ -9,6 +9,7 @@ namespace Drupal\flat_nextcloud\Form;
 
 use Drupal\Core\Form\ConfigFormBase;
 use Drupal\Core\Form\FormStateInterface;
+use Drupal\flat_nextcloud\OccCommand;
 
 class AdminForm extends ConfigFormBase
 {
@@ -59,23 +60,6 @@ class AdminForm extends ConfigFormBase
             '#required' => FALSE
         );
 
-
-        $form['admin_name'] = array(
-            '#type' => 'textfield',
-            '#title' => 'Nextcloud admin name',
-            '#description' => t('Nextcloud admin user name'),
-            '#default_value' => $config->get('admin_name'),
-            '#required' => TRUE,
-        );
-
-        $form['admin_pass'] = array(
-            '#type' => 'password',
-            '#title' => 'Nextcloud admin password',
-            '#description' => t('Nextcloud admin user password'),
-            '#default_value' => $config->get('admin_pass'),
-            '#required' => FALSE,
-        );
-
         $form['schema'] = array(
             '#type' => 'textfield',
             '#title' => 'Host schema',
@@ -92,27 +76,11 @@ class AdminForm extends ConfigFormBase
             '#required' => TRUE,
         );
 
-        $form['occ_ssh_command'] = array(
-            '#type' => 'textfield',
-            '#title' => t('SSH command for Nextcloud'),
-            '#description' => t('The command up to and including the remote user and host. The default connects to the Nextcloud container supplied by the FLAT Docker stack.'),
-            '#default_value' => $config->get('occ_ssh_command') ?: '/usr/bin/ssh -i /etc/flat/ssh/id_nextcloud -o BatchMode=yes -o StrictHostKeyChecking=no -o ConnectTimeout=10 www-data@nextcloud',
-            '#required' => TRUE,
-        );
-
         $form['occ_path'] = array(
             '#type' => 'textfield',
             '#title' => t('occ path inside Nextcloud'),
-            '#description' => t('Path to the occ script in the Nextcloud container.'),
+            '#description' => t('Absolute path to the occ file inside Nextcloud, for example /var/www/html/occ.'),
             '#default_value' => $config->get('occ_path') ?: '/var/www/html/occ',
-            '#required' => TRUE,
-        );
-
-        $form['data_dir'] = array(
-            '#type' => 'textfield',
-            '#title' => 'Nextcloud data directory',
-            '#description' => t('Directory where Nextcloud stores uploaded user data'),
-            '#default_value' => $config->get('data_dir'),
             '#required' => TRUE,
         );
 
@@ -133,23 +101,27 @@ class AdminForm extends ConfigFormBase
     /**
      * {@inheritdoc}
      */
+    public function validateForm(array &$form, FormStateInterface $form_state)
+    {
+        parent::validateForm($form, $form_state);
+        if (!OccCommand::isValidPath((string) $form_state->getValue('occ_path'))) {
+            $form_state->setErrorByName('occ_path', t('Enter an absolute path to the occ file without traversal or control characters.'));
+        }
+    }
+
     public function submitForm(array &$form, FormStateInterface $form_state)
     {
 
-        // Keep the stored password if no new one has been entered.
-        $admin_pass = $form_state->getValue('admin_pass');
-        if ($admin_pass === NULL || $admin_pass === '') {
-            $admin_pass = $this->config(static::SETTINGS)->get('admin_pass');
-        }
-
+        // FLAT reaches Nextcloud over SSH with its own key, so no Nextcloud
+        // admin credentials are stored. Clear any left by earlier versions.
         $this->config(static::SETTINGS)
             ->set('activated', $form_state->getValue('activated'))
-            ->set('admin_name', $form_state->getValue('admin_name'))
-            ->set('admin_pass', $admin_pass)
+            ->clear('admin_name')
+            ->clear('admin_pass')
             ->set('schema', $form_state->getValue('schema'))
             ->set('host', $form_state->getValue('host'))
-            ->set('data_dir', $form_state->getValue('data_dir'))
-            ->set('occ_ssh_command', $form_state->getValue('occ_ssh_command'))
+            ->clear('data_dir')
+            ->clear('occ_ssh_command')
             ->set('occ_path', $form_state->getValue('occ_path'))
             ->save();
 

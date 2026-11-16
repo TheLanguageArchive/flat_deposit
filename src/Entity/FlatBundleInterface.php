@@ -51,4 +51,22 @@ interface FlatBundleInterface extends ContentEntityInterface, EntityOwnerInterfa
    */
   public function getTitle();
 
+  /**
+   * Whether the status says DoorKeeper is validating or archiving the bundle.
+   */
+  public function isProcessing(): bool;
+
+  /**
+   * Whether the bundle's DoorKeeper job record is not yet settled.
+   *
+   * Queued, running and finalizing jobs, and jobs awaiting operator review,
+   * are unsettled. Only a completed job record is settled.
+   */
+  public function hasUnsettledJob(): bool;
+
+  /**
+   * Whether deleting or editing the bundle must be refused right now.
+   */
+  public function isLockedForChanges(): bool;
+
 }

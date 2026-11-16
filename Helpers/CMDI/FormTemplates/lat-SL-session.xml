@@ -339,10 +339,16 @@ Additional fied is data. data items are hidden in drupal. Required info is the c
                         <type>textfield</type>
                         <description>Valid entries are: ISO639-3 language code (e.g. ISO639-3:nld) | Unknown | Unspecified</description>
                         <validation pattern="ISO639-3:[a-z]{3}|Unknown|Unspecified" message="Enter an ISO 639-3 language code (for example ISO639-3:nld), Unknown, or Unspecified."/>
+                        <data>
+                            <role>flat-lang-autocomplete-destination</role>
+                        </data>
                     </item>
                     <item id="field_37" name="Name" type="Leaf" minOccurrence="1">
                         <title>Name</title>
                         <type>textfield</type>
+                        <data>
+                            <role>flat-lang-autocomplete</role>
+                        </data>
                     </item>
                     <item id="field_38" name="Dominant" type="Leaf" minOccurrence="1">
                         <title>Dominant</title>
@@ -925,10 +931,16 @@ Additional fied is data. data items are hidden in drupal. Required info is the c
                             <type>textfield</type>
                             <description>Valid entries are: ISO639-3 language code (e.g. ISO639-3:nld) | Unknown | Unspecified</description>
                             <validation pattern="ISO639-3:[a-z]{3}|Unknown|Unspecified" message="Enter an ISO 639-3 language code (for example ISO639-3:nld), Unknown, or Unspecified."/>
+                            <data>
+                                <role>flat-lang-autocomplete-destination</role>
+                            </data>
                         </item>
                         <item id="field_73" name="Name" type="Leaf" minOccurrence="1">
                             <title>Name</title>
                             <type>textfield</type>
+                            <data>
+                                <role>flat-lang-autocomplete</role>
+                            </data>
                         </item>
                         <item id="field_74" name="MotherTongue" type="Leaf" minOccurrence="1">
                             <title>MotherTongue</title>

@@ -1,4 +1,4 @@
-(function (Drupal, once) {
+(function (Drupal, drupalSettings, once) {
   'use strict';
 
   var REFRESH_INTERVAL = 2000;
@@ -170,14 +170,17 @@
     attach: function (context) {
       once('flat-deposit-dashboard-live-status-v3', '.flat-deposit-dashboard', context).forEach(function (dashboard) {
         var refreshInProgress = false;
+        var refreshAgain = false;
         var refresh = function () {
           if (!dashboard.isConnected) {
             window.clearInterval(timer);
             return;
           }
-          if (refreshInProgress || document.hidden) {
+          if (refreshInProgress) {
+            refreshAgain = true;
             return;
           }
+          if (document.hidden) return;
 
           var bundlesPanel = dashboard.querySelector('[data-dashboard-panel="bundles"]');
           var reportsPanel = dashboard.querySelector('[data-dashboard-panel="reports"]');
@@ -189,7 +192,7 @@
           // rendered fragment. Keep the visible bundles panel live instead
           // of relying on that one-time marker; otherwise it never observes
           // the transition from validating to valid.
-          var refreshStatuses = statusUrl && bundlesPanel && bundlesPanel.classList.contains('active');
+          var refreshStatuses = statusUrl && bundlesPanel;
           var refreshReportList = reportsUrl && (
             hasPendingBundles ||
             (reportsPanel && reportsPanel.classList.contains('active'))
@@ -212,11 +215,31 @@
             console.warn('FLAT dashboard live refresh failed:', error);
           }).finally(function () {
             refreshInProgress = false;
+            if (refreshAgain) {
+              refreshAgain = false;
+              refresh();
+            }
           });
         };
         refresh();
-        var timer = window.setInterval(refresh, REFRESH_INTERVAL);
+        var timer;
+        if (drupalSettings.flatBrowserPush) {
+          var wake = function (event) {
+            if (!dashboard.isConnected) {
+              window.removeEventListener('flatBrowserNotification', wake);
+              return;
+            }
+            if (event.detail.type === 'bundle.status' || event.detail.type === 'archive.ready') refresh();
+          };
+          window.addEventListener('flatBrowserNotification', wake);
+          // A tab hidden when the event arrived needs one snapshot on return.
+          document.addEventListener('visibilitychange', function visible() {
+            if (!dashboard.isConnected) document.removeEventListener('visibilitychange', visible);
+            else if (!document.hidden) refresh();
+          });
+        }
+        else timer = window.setInterval(refresh, REFRESH_INTERVAL);
       });
     }
   };
-})(Drupal, once);
+})(Drupal, drupalSettings, once);

@@ -44,6 +44,7 @@ function autoload_formbuilder($class)
 }
 
 use Drupal\Core\Form\FormStateInterface;
+use Drupal\flat_deposit\Cmdi\ParentCmdiDefaults;
 
 /**
  * Translates an xml form template into a drupal form
@@ -167,7 +168,9 @@ class FormBuilder
             return false;
         }
 
-        $dataNode = $this->getHeadNode($cmdi);
+        $dataNode = $inheritAll
+            ? $this->getHeadNode($cmdi)
+            : ParentCmdiDefaults::project($cmdi, $template);
 
         // TODO figure out how to do this from Drupal nodes rather than Fedora objects
         /*
@@ -338,12 +341,22 @@ class FormBuilder
             return false;
         }
 
+        if (!isset($triggeringElement['#componentid'])) {
+            return false;
+        }
+
         $componentId = $triggeringElement['#componentid'];
-        $isAddButton = is_int(strpos($triggeringElement['#value'], 'Add '));
+        // Labels are translated and may themselves contain "Add". Use the
+        // structural action, with the parent key supporting cached old forms.
+        $parents = $triggeringElement['#parents'];
+        $action = $triggeringElement['#flat_cmdi_action'] ?? end($parents);
+        if (!in_array($action, ['add', 'remove'], true)) {
+            return false;
+        }
+        $isAddButton = $action === 'add';
 
         $pressedButtons = $form_state->get(['pressedButtons']);
         $pointer = &$pressedButtons;
-        $parents = $triggeringElement['#parents'];
 
         foreach ($parents as $key => $parent) {
             if ($parent === $componentId) {

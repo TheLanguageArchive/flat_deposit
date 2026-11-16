@@ -15,40 +15,100 @@ class AclHandler {
   private $info = [];
 
   /**
+   * Parsed access ACL entries, including entries with no permissions.
+   *
+   * @var array<int,array{class:string,id:?string,permissions:string}>
+   */
+  private array $entries = [];
+
+  /**
    * @param string $fName
    *   Full path to file or folder.
    */
   public function __construct($fName) {
-    $acl_string = shell_exec("getfacl " . escapeshellarg($fName));
-
-    if (empty($acl_string)) {
-      return NULL;
+    $output = [];
+    $status = 1;
+    exec('getfacl --absolute-names -- ' . escapeshellarg($fName) . ' 2>/dev/null', $output, $status);
+    if ($status !== 0 || !$output) {
+      return;
     }
 
-    $acl_array = array_filter(explode("\n", $acl_string));
+    $this->parse($output);
+  }
 
-    $this->setHeader($acl_array);
+  /**
+   * Parses getfacl output and applies the ACL mask to affected entries.
+   */
+  private function parse(array $lines): void {
+    $parsed = [];
+    $mask = NULL;
 
-    foreach ($acl_array as $item) {
-      $str_array = explode(':', $item);
-      $class = $this->getEntryType($str_array);
-      $this->setAccess($class, $str_array);
+    foreach ($lines as $line) {
+      if (preg_match('/^# (file|owner|group|flags): (.*)$/', $line, $matches)) {
+        $this->header[$matches[1] === 'file' ? 'name' : $matches[1]] = $matches[2];
+        continue;
+      }
+
+      // Default ACLs describe newly created children, not access to this path.
+      if (str_starts_with($line, 'default:')) {
+        continue;
+      }
+
+      if (!preg_match('/^(user|group|mask|other):([^:]*):([rwx-]{3})(?:\\s+#effective:([rwx-]{3}))?$/', trim($line), $matches)) {
+        continue;
+      }
+
+      $entry = [
+        'type' => $matches[1],
+        'qualifier' => $matches[2],
+        'permissions' => $matches[3],
+        'effective' => $matches[4] ?? NULL,
+      ];
+      if ($entry['type'] === 'mask') {
+        $mask = $entry['permissions'];
+      }
+      $parsed[] = $entry;
+    }
+
+    foreach ($parsed as $entry) {
+      if ($entry['type'] === 'mask') {
+        continue;
+      }
+
+      $class = match ($entry['type']) {
+        'user' => $entry['qualifier'] === '' ? 'owner' : 'named user',
+        'group' => $entry['qualifier'] === '' ? 'owning group' : 'named group',
+        default => 'other',
+      };
+      $id = match ($class) {
+        'owner' => $this->header['owner'] ?? NULL,
+        'owning group' => $this->header['group'] ?? NULL,
+        'named user', 'named group' => $entry['qualifier'],
+        default => NULL,
+      };
+
+      $permissions = $entry['effective'] ?: $entry['permissions'];
+      if (!$entry['effective'] && $mask !== NULL && in_array($class, ['named user', 'owning group', 'named group'], TRUE)) {
+        $permissions = $this->applyMask($permissions, $mask);
+      }
+
+      $this->entries[] = [
+        'class' => $class,
+        'id' => $id,
+        'permissions' => $permissions,
+      ];
+      $this->addPermissionsToInfo($class, $id, $permissions);
     }
   }
 
-  private function setHeader(array &$acl_array): void {
-    $this->header['name'] = str_replace('# file: ', '', $acl_array[0]);
-    $this->header['owner'] = str_replace('# owner: ', '', $acl_array[1]);
-    $this->header['group'] = str_replace('# group: ', '', $acl_array[2]);
-
-    unset($acl_array[0], $acl_array[1], $acl_array[2]);
-
-    foreach ($acl_array as $key => $string) {
-      if (strpos($string, '# flags: ') === 0) {
-        $this->header['flags'] = str_replace('# flags: ', '', $acl_array[$key]);
-        unset($acl_array[$key]);
-      }
+  private function applyMask(string $permissions, string $mask): string {
+    $effective = '';
+    for ($index = 0; $index < 3; $index++) {
+      $effective .= $permissions[$index] !== '-' && $mask[$index] !== '-'
+        ? $permissions[$index]
+        : '-';
     }
+    return $effective;
   }
 
   public function getInfo(): array {
@@ -59,56 +119,14 @@ class AclHandler {
     return $this->header;
   }
 
-  private function getEntryType(array $permission_entry): string {
-    switch ($permission_entry[0]) {
-      case 'user':
-        return strlen($permission_entry[1]) === 0 ? 'owner' : 'named user';
-
-      case 'group':
-        return strlen($permission_entry[1]) === 0 ? 'owning group' : 'named group';
-
-      default:
-        return $permission_entry[0];
-    }
-  }
-
-  private function setAccess(string $class, array $permissions): void {
-    $read = strpos($permissions[2], 'r') !== FALSE;
-    $write = (bool) strpos($permissions[2], 'w');
-    $execute = (bool) strpos($permissions[2], 'x');
-
-    $id = NULL;
-    switch ($class) {
-      case 'owner':
-        $id = $this->getHeader()['owner'];
-        break;
-
-      case 'named user':
-        $id = $permissions[1];
-        break;
-
-      case 'owning group':
-        $id = $this->getHeader()['group'];
-        break;
-
-      case 'named group':
-        $id = $permissions[1];
-        break;
-
-      case 'other':
-      default:
-        $read = FALSE;
-        $write = FALSE;
-        $execute = FALSE;
-    }
-
-    if ($read) {
+  private function addPermissionsToInfo(string $class, ?string $id, string $permissions): void {
+    if ($permissions[0] === 'r') {
       $this->addToInfo('read', $class, $id);
     }
-    if ($write) {
+    if ($permissions[1] === 'w') {
       $this->addToInfo('write', $class, $id);
     }
-    if ($execute) {
+    if ($permissions[2] === 'x') {
       $this->addToInfo('execute', $class, $id);
     }
   }
@@ -123,65 +141,63 @@ class AclHandler {
   }
 
   public function checkWriteAccess($id) {
-    if (isset($this->info['write']['owner']) && is_numeric(array_search($id, $this->info['write']['owner']))) {
-      return 'ID is owner of file or directory';
+    return $this->checkAccess((string) $id, 'w');
+  }
+
+  public function checkReadAccess($id) {
+    return $this->checkAccess((string) $id, 'r');
+  }
+
+  /**
+   * Evaluates a POSIX access ACL in owner, named-user, group, other order.
+   */
+  private function checkAccess(string $id, string $permission): bool {
+    foreach ($this->entries as $entry) {
+      if ($entry['class'] === 'owner' && $entry['id'] === $id) {
+        return str_contains($entry['permissions'], $permission);
+      }
     }
 
-    if (isset($this->info['write']['named user'])
-      && is_numeric(array_search($id, $this->info['write']['named user']))) {
-      return 'ID is named user of file or directory';
+    foreach ($this->entries as $entry) {
+      if ($entry['class'] === 'named user' && $entry['id'] === $id) {
+        return str_contains($entry['permissions'], $permission);
+      }
     }
 
-    $groups = shell_exec("id -Gn " . escapeshellarg($id));
-    if (empty($groups)) {
-      return FALSE;
+    $groups = $this->groupsFor($id);
+    $matched_group = FALSE;
+    $group_access = FALSE;
+    foreach ($this->entries as $entry) {
+      if (in_array($entry['class'], ['owning group', 'named group'], TRUE)
+        && $entry['id'] !== NULL
+        && in_array($entry['id'], $groups, TRUE)) {
+        $matched_group = TRUE;
+        $group_access = $group_access || str_contains($entry['permissions'], $permission);
+      }
     }
-    $groups_array = explode(' ', trim($groups));
-
-    if (isset($this->info['write']['owning group'])
-      && in_array((string) $this->info['write']['owning group'][0], $groups_array, TRUE)) {
-      return 'ID is member of owning group of file or directory';
+    if ($matched_group) {
+      return $group_access;
     }
 
-    if (isset($this->info['write']['named group'])) {
-      foreach ($this->info['write']['named group'] as $group_entry) {
-        if (is_numeric(array_search($group_entry, $groups_array))) {
-          return 'ID is member of a named group that has writing permissions for file or directory';
-        }
+    foreach ($this->entries as $entry) {
+      if ($entry['class'] === 'other') {
+        return str_contains($entry['permissions'], $permission);
       }
     }
     return FALSE;
   }
 
-  public function checkReadAccess($id) {
-    if (isset($this->info['read']['owner']) && is_numeric(array_search($id, $this->info['read']['owner']))) {
-      return 'ID is owner of file or directory';
+  /**
+   * Gets Unix groups when the supplied Drupal identity is known to NSS.
+   */
+  private function groupsFor(string $id): array {
+    $output = [];
+    $status = 1;
+    exec('id -Gn ' . escapeshellarg($id) . ' 2>/dev/null', $output, $status);
+    if ($status !== 0 || !$output) {
+      return [];
     }
-
-    if (isset($this->info['read']['named user'])
-      && is_numeric(array_search($id, $this->info['read']['named user']))) {
-      return 'ID is named user of file or directory';
-    }
-
-    $groups = shell_exec("id -Gn " . escapeshellarg($id));
-    if (empty($groups)) {
-      return FALSE;
-    }
-    $groups_array = explode(' ', trim($groups));
-
-    if (isset($this->info['read']['owning group'][0])
-      && in_array((string) $this->info['read']['owning group'][0], $groups_array, TRUE)) {
-      return 'ID is member of owning group of file or directory';
-    }
-
-    if (isset($this->info['read']['named group'])) {
-      foreach ($this->info['read']['named group'] as $group_entry) {
-        if (is_numeric(array_search($group_entry, $groups_array))) {
-          return 'ID is member of a named group that has read permissions for file or directory';
-        }
-      }
-    }
-    return FALSE;
+    return preg_split('/\\s+/', trim(implode(' ', $output))) ?: [];
   }
 
 }

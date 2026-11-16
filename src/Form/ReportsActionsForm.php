@@ -56,6 +56,14 @@ class ReportsActionsForm extends FormBase {
    * {@inheritdoc}
    */
   public function buildForm(array $form, FormStateInterface $form_state) {
+    $form['#attributes']['class'][] = 'flat-deposit-reports-actions-form';
+    // This form is embedded in the browser dashboard, where Drupal's default
+    // form-action placeholder is not resolved before the markup reaches the
+    // browser. Submit to the real dashboard route instead.
+    $form['#action'] = Url::fromRoute('flat_deposit.dashboard', [], [
+      'query' => ['dashboard_tab' => 'reports'],
+    ])->toString();
+
     $storage = $this->entityTypeManager->getStorage('flat_report');
     $ids = $storage->getQuery()
       ->condition('uid', $this->currentUser()->id())
@@ -114,6 +122,7 @@ class ReportsActionsForm extends FormBase {
         '#type' => 'submit',
         '#value' => $this->t('Delete selected reports'),
         '#submit' => ['::deleteSelectedSubmit'],
+        '#attributes' => ['data-flat-deposit-report-delete' => 'selected'],
       ];
     }
 
@@ -121,12 +130,14 @@ class ReportsActionsForm extends FormBase {
       '#type' => 'submit',
       '#value' => $this->t('Delete all reports'),
       '#submit' => ['::deleteAllSubmit'],
+      '#attributes' => ['data-flat-deposit-report-delete' => 'all'],
     ];
 
     $form['actions']['delete_all_reports_2_weeks'] = [
       '#type' => 'submit',
       '#value' => $this->t('Delete all reports older than 2 weeks'),
       '#submit' => ['::deleteOlderThanTwoWeeksSubmit'],
+      '#attributes' => ['data-flat-deposit-report-delete' => 'older'],
     ];
 
     return $form;

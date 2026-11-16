@@ -1,3 +1,11 @@
+flat_deposit.directory_options:
+  path: '/flat-deposit/directories/{source}'
+  defaults:
+    _controller: '\Drupal\flat_deposit\Controller\DirectoryOptionsController::list'
+  requirements:
+    _permission: 'use deposit module'
+    source: 'cloud|local|external'
+
 flat_deposit.add_collection:
   path: '/node/{node}/add-collection'
   defaults:
@@ -41,6 +49,15 @@ flat_deposit.cmdi_save:
   requirements:
     _permission: 'use deposit module'
 
+flat_deposit.language_autocomplete:
+  path: '/flat-deposit/cmdi/languages/{field}'
+  defaults:
+    _controller: '\Drupal\flat_deposit\Controller\LanguageAutocompleteController::suggest'
+  requirements:
+    _permission: 'use deposit module'
+    field: 'name|code'
+  methods: [GET]
+
 flat_deposit.add_bundle:
   path: '/node/{node}/add-bundle'
   defaults:
@@ -70,6 +87,18 @@ flat_deposit.enter_metadata:
   defaults:
     _title: 'Enter Metadata'
     _controller: '\Drupal\flat_deposit\Controller\BundleController::enterMetadata'
+  requirements:
+    _custom_access: '\Drupal\flat_deposit\Controller\BundleController::enterMetadataCheckAccess'
+  options:
+    parameters:
+      flat_bundle:
+        type: 'entity:flat_bundle'
+
+flat_deposit.bundle_actions:
+  path: '/deposit/bundle/{flat_bundle}/actions'
+  defaults:
+    _title: 'Bundle actions'
+    _controller: '\Drupal\flat_deposit\Controller\BundleController::bundleActions'
   requirements:
     _custom_access: '\Drupal\flat_deposit\Controller\BundleController::enterMetadataCheckAccess'
   options:
@@ -120,7 +149,7 @@ system.admin_config_flat:
     _title: 'Deposit'
     _controller: '\Drupal\system\Controller\SystemController::systemAdminMenuBlockPage'
   requirements:
-    _permission: 'access administration pages'
+    _permission: 'admin deposit module'
 
 flat_deposit.admin_settings_form:
   path: '/admin/config/deposit/settings'
@@ -128,7 +157,7 @@ flat_deposit.admin_settings_form:
     _title: 'Deposit Settings'
     _form: '\Drupal\flat_deposit\Form\AdminForm'
   requirements:
-    _permission: 'access administration pages'
+    _permission: 'admin deposit module'
   options:
     _admin_route: TRUE
 
@@ -160,6 +189,26 @@ flat_deposit.dashboard_statuses:
     _controller: '\Drupal\flat_deposit\Controller\DashboardController::statuses'
   requirements:
     _permission: 'use deposit module'
+  options:
+    no_cache: 'TRUE'
+
+flat_deposit.archive_events:
+  path: '/deposit/archive-events'
+  defaults:
+    _controller: '\Drupal\flat_deposit\Controller\DashboardController::archiveEvents'
+  requirements:
+    _permission: 'use deposit module'
+  options:
+    no_cache: 'TRUE'
+
+flat_deposit.archive_acknowledge:
+  path: '/deposit/archive-events/acknowledge'
+  defaults:
+    _controller: '\Drupal\flat_deposit\Controller\DashboardController::acknowledgeArchive'
+  requirements:
+    _permission: 'use deposit module'
+    _csrf_request_header_token: 'TRUE'
+  methods: [POST]
   options:
     no_cache: 'TRUE'
 

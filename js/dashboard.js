@@ -1,6 +1,31 @@
 (function (Drupal, once) {
   'use strict';
 
+  Drupal.behaviors.flatDepositReportDeleteConfirmation = {
+    attach: function (context) {
+      once('flat-deposit-report-delete-confirmation', 'form.flat-deposit-reports-actions-form', context).forEach(function (form) {
+        form.addEventListener('submit', function (event) {
+          var action = event.submitter && event.submitter.dataset.flatDepositReportDelete;
+          var message;
+          if (action === 'selected') {
+            var count = form.querySelectorAll('tbody input[type="checkbox"]:checked').length;
+            if (!count) { return; }
+            message = Drupal.t('Delete the @count selected reports? This cannot be undone.', {'@count': count});
+          }
+          else if (action === 'all') {
+            message = Drupal.t('Delete all your reports? This cannot be undone.');
+          }
+          else if (action === 'older') {
+            message = Drupal.t('Delete all your reports older than two weeks? This cannot be undone.');
+          }
+          if (message && !window.confirm(message)) {
+            event.preventDefault();
+          }
+        });
+      });
+    }
+  };
+
   Drupal.behaviors.flatDepositDashboardTabs = {
     attach: function (context) {
       // The tab strip is deliberately moved outside the dashboard's AJAX
@@ -74,6 +99,7 @@
         var actionSelect = form.querySelector('.flat-deposit-dashboard__batch-action-select');
         var applyButton = form.querySelector('.flat-deposit-dashboard__batch-actions input[type="submit"], .flat-deposit-dashboard__batch-actions button[type="submit"]');
         var table = form.querySelector('.flat-deposit-dashboard__bundles-table');
+        var submitting = false;
 
         if (!actionSelect || !table) {
           return;
@@ -122,7 +148,7 @@
           });
 
           if (applyButton) {
-            applyButton.disabled = !action || eligibleCount === 0;
+            applyButton.disabled = submitting || !action || eligibleCount === 0;
           }
 
           var selectAll = table.querySelector('thead input[type="checkbox"]');
@@ -158,6 +184,11 @@
         // converted into an AjaxResponse. Submit through the browser's JSON
         // route instead, then redraw the pane with the returned dashboard.
         form.addEventListener('submit', function (event) {
+          var wrapper = form.closest('.collection-browser-wrapper');
+          if (!wrapper || !Drupal.flatBrowser) {
+            // Standalone dashboards use the normal form POST and redirect.
+            return;
+          }
           event.preventDefault();
           if (!actionSelect.value || !applyButton || applyButton.disabled) {
             return;
@@ -170,7 +201,10 @@
           if (applyButton.name) {
             formData.set(applyButton.name, applyButton.value || '1');
           }
+          submitting = true;
           applyButton.disabled = true;
+          var previousError = form.querySelector('[data-flat-deposit-batch-error]');
+          if (previousError) { previousError.remove(); }
 
           fetch(submitUrl.toString(), {
             method: 'POST',
@@ -184,14 +218,22 @@
               return response.json();
             })
             .then(function (data) {
-              var wrapper = form.closest('.collection-browser-wrapper');
               return Drupal.flatBrowser.loadDynamicAssets(data.assets || {}).then(function () {
                 Drupal.flatBrowser.renderAjaxData(data, 'browse', data.node_id, false, null, null, wrapper);
               });
             })
             .catch(function (error) {
               console.error('FLAT dashboard action error:', error);
-              applyButton.disabled = false;
+              var message = document.createElement('div');
+              message.className = 'messages messages--error';
+              message.setAttribute('role', 'alert');
+              message.setAttribute('data-flat-deposit-batch-error', '');
+              message.textContent = Drupal.t('The bundle action could not be completed. Refresh the dashboard to check the bundle status before trying again.');
+              form.prepend(message);
+            })
+            .finally(function () {
+              submitting = false;
+              if (form.isConnected) { updateEligibility(); }
             });
         });
         updateEligibility();

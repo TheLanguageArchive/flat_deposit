@@ -53,4 +53,23 @@ XML);
     ], \Doorkeeper::userMessagesFromXml($xml));
   }
 
+  /**
+   * The user-facing support reference must identify the staged SIP directory.
+   */
+  public function testRunReferenceUsesStagedSipId(): void {
+    require_once dirname(__DIR__, 4) . '/Helpers/IngestService/Doorkeeper.php';
+    $xml = simplexml_load_string(<<<'XML'
+<result status="failed" xmlns:log4j="http://jakarta.apache.org/log4j/">
+  <log4j:event logger="nl.mpi.tla.flat.deposit.user.system" level="ERROR">
+    <log4j:message>Contact support and mention reference SIP_ade6cc87-31bc-4c4a-b49e-7e5720438e62.</log4j:message>
+  </log4j:event>
+</result>
+XML);
+
+    $this->assertNotFalse($xml);
+    $this->assertSame([
+      'System: Contact support and mention reference Bundle_6ab587d34a55f.',
+    ], \Doorkeeper::userMessagesFromXml($xml, 'Bundle_6ab587d34a55f'));
+  }
+
 }

@@ -1,9 +1,6 @@
 flat_deposit_general:
   namespace: lat
-  external: '/var/www/drupal/web/sites/default/files/private/flat_deposit/external'
   external_uploads_enabled: true
-  metadata: '/var/www/drupal/web/sites/default/files/private/flat_deposit/metadata'
-  freeze: '/var/www/drupal/web/sites/default/files/private/flat_deposit/freeze'
 
 flat_deposit_cmdi_profiles:
   collection_profile_ids: 'clarin.eu:cr1:p_1475136016239,clarin.eu:cr1:p_1407745712064'
@@ -18,10 +15,7 @@ flat_deposit_ingest_service:
   host_scheme: 'http'
   java_home: '/usr/lib/jvm/java-8-openjdk-amd64'
   bag_exe: '/usr/bin/bagit.py'
-  bag_dir: '/var/www/drupal/web/sites/default/files/private/flat_deposit/bags'
-  sword_tmp_dir: '/var/www/drupal/web/sites/default/files/private/flat_deposit/sword/tmp'
   log_errors: true
-  error_log_file: '/var/www/drupal/web/sites/default/files/private/flat_deposit/ingest_logs'
   log_all: true
   max_ingest_files: 3
   max_file_size: 300

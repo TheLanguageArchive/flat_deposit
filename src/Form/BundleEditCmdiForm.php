@@ -17,6 +17,8 @@ use Drupal\file\Entity\File;
 use Drupal\flat_deposit\Cmdi\Creator\CmdiCreator;
 use Drupal\flat_deposit\Cmdi\Creator\CmdiCreatorException;
 use Drupal\flat_deposit\Helper\FlatUtils;
+use Drupal\flat_deposit\Helper\StagingPath;
+use Drupal\flat_deposit\Helper\UnsafeStagingPathException;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\HttpFoundation\Request;
 
@@ -267,7 +269,21 @@ class BundleEditCmdiForm extends FormBase
     $node = $form['#flat_bundle'] ?? \Drupal::routeMatch()->getParameter('flat_bundle');
     $title = $node->get('title')->value;
     $collection = $node->get('flat_parent_title')->value;
-    $export_dir = 'metadata://' . '/' . str_replace('@', '_at_', $owner) . "/$collection/$title";
+    // A running DoorKeeper job reads the frozen bundle; its metadata must not
+    // change until the job has settled.
+    if ($node->isLockedForChanges()) {
+      $form_state->setErrorByName('error', t('The bundle is being validated or archived, or awaits review by the archive staff. Its metadata cannot be changed now.'));
+      return $form;
+    }
+    // The staging directory always belongs to the bundle owner (not the
+    // free-text owner field, which only goes into the CMDI record).
+    try {
+      $export_dir = StagingPath::bundleMetadataDirectory($node);
+    }
+    catch (UnsafeStagingPathException $exception) {
+      $form_state->setErrorByName('error', $exception->getMessage());
+      return $form;
+    }
     $cmdiFile = $export_dir . '/' . $profile . '_' . uniqid() . '.cmdi';
     $form_state->setValue(['cmdiFile'], $cmdiFile);
 
@@ -373,25 +389,22 @@ class BundleEditCmdiForm extends FormBase
         \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'Helpers/CMDI/class.CmdiHandler');
         \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'Helpers/CMDI/FormBuilder/class.FormBuilder');
 
-        $file = file_save_upload('cmdi_file', array(
-          // Validate file extensions
-          'file_validate_extensions' => array('cmdi'),
-        ));
+        $file = CmdiUpload::save('cmdi_file');
         if (!$file) {
           // No file specified or has incorrect extension
           $form_state->setErrorByName('cmdi_file', t('No file was specified or it has an incorrect file extension (should be .cmdi)'));
           return $form;
         }
-        $cmdi = \CmdiHandler::simplexml_load_cmdi_file(\Drupal::service("file_system")->realpath($file->uri));
+        $cmdi = \CmdiHandler::simplexml_load_cmdi_file(\Drupal::service("file_system")->realpath($file->getFileUri()));
         // Valid xml?
         if (!$cmdi) {
           $form_state->setErrorByName('cmdi_file', t('Your uploaded CMDI file is not a valid XML file'));
           return $form;
         }
-        // Check whether CMDI file has allowed CMDI collection profile
+        // Check whether CMDI file has an allowed CMDI bundle profile
         $type = $cmdi->getCmdiProfileType();
-        if ($type !== 'collection') {
-          $form_state->setErrorByName('cmdi_file', t('Your uploaded CMDI file has a profile that is not accepted as a Collection profile. See the deposit manual for more information about accepted CMDI profiles.'));
+        if ($type !== 'bundle') {
+          $form_state->setErrorByName('cmdi_file', t('Your uploaded CMDI file has a profile that is not accepted as a Bundle profile. See the deposit manual for more information about accepted CMDI profiles.'));
           return $form;
         }
 
@@ -410,12 +423,12 @@ class BundleEditCmdiForm extends FormBase
         }
 
         if (!$title) {
-          $form_state->setErrorByName('cmdi_file', t('Unable to read the collection name from your uploaded CMDI file'));
+          $form_state->setErrorByName('cmdi_file', t('Unable to read the bundle name from your uploaded CMDI file'));
           return $form;
         }
 
         if ($values === false) {
-          $form_state->setErrorByName('cmdi_file', t('Unable to validate that collection name is unique at this location'));
+          $form_state->setErrorByName('cmdi_file', t('Unable to validate that bundle name is unique at this location'));
           return $form;
         }
 

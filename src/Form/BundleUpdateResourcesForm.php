@@ -28,6 +28,10 @@ use Drupal\node\Entity\Node;
 
 class BundleUpdateResourcesForm extends FormBase
 {
+    /** Request-local identifier and filename caches, including failed lookups. */
+    private array $resourceNodes = [];
+    private array $resourceFilenames = [];
+
     /**
      * {@inheritdoc}
      */
@@ -127,7 +131,7 @@ class BundleUpdateResourcesForm extends FormBase
         $savedAccess = $this->ensureReplacementDefaults($node, $rows, $savedAccess);
 
         $removed_resources = array_replace(
-            $this->getPersistedRemovedResources($node),
+            $this->getPersistedRemovedResources($node, $cmdi),
             $form_state->get('removed_resources') ?: [],
         );
         $savedAccess = $this->ensureDeletedDefaults($node, $removed_resources, $savedAccess);
@@ -241,7 +245,7 @@ class BundleUpdateResourcesForm extends FormBase
                 'hidden' => 'hidden',
             ],
             'text' => [
-                '#markup' => '<p>' . $this->t('Select which access policy should apply to the replaced version. "Existing policy" makes the older version follow the file\'s current inherited policy, so later policy changes also apply to it. "Restrict access" freezes access to the file except to you and any other users who have deposit permissions. Keeping previous versions accessible is considered good scientific practice for transparency and reproducibility.') . '</p>',
+                '#markup' => '<p>' . $this->t('Select which access policy should apply to replaced or deleted files. "Existing policy" makes the previous version follow the file\'s current inherited policy, so later policy changes also apply to it. "Restrict access" freezes access to the previous version except to you and any other users who have deposit permissions. Keeping previous versions accessible is considered good scientific practice for transparency and reproducibility.') . '</p>',
             ],
         ];
 
@@ -573,7 +577,7 @@ class BundleUpdateResourcesForm extends FormBase
     /**
      * Returns removed resource IDs and labels stored on the staging bundle.
      */
-    protected function getPersistedRemovedResources(FlatBundleInterface $bundle): array
+    protected function getPersistedRemovedResources(FlatBundleInterface $bundle, \SimpleXMLElement $staging_cmdi): array
     {
         $ids = array_values(array_filter(explode(',', (string) $bundle->get('flat_deleted_resources')->value)));
         if (!$ids) {
@@ -581,6 +585,37 @@ class BundleUpdateResourcesForm extends FormBase
         }
 
         $resources = array_combine($ids, $ids);
+        $access = json_decode((string) $bundle->get('flat_previous_version_access')->value, TRUE);
+        $access = is_array($access) ? $access : [];
+        $staging_document = dom_import_simplexml($staging_cmdi)->ownerDocument;
+        $unresolved = [];
+        foreach ($ids as $resource_id) {
+            // The saved removal choice retains the filename shown when the
+            // file was selected. It survives page reloads and archive outages.
+            $record = $this->accessRecordForResource($access, $resource_id);
+            $filename = trim((string) ($record['filename'] ?? ''));
+            if ($filename !== '' && $filename !== $resource_id) {
+                $resources[$resource_id] = $filename;
+                continue;
+            }
+            // Pending deletions do not remove proxies from the staging CMDI.
+            $resource = $this->findCmdiElement($staging_document, 'ResourceProxy', $resource_id);
+            if ($resource) {
+                $label = $this->getDomResourceLabel($resource, $resource_id);
+                if ($label !== '') {
+                    $resources[$resource_id] = $label;
+                }
+            }
+            if ($resources[$resource_id] === $resource_id) {
+                $unresolved[] = $resource_id;
+            }
+        }
+        if (!$unresolved) {
+            return $resources;
+        }
+
+        // Older staging CMDI files may already have had their proxies removed.
+        // Fall back to the archive only for labels still missing locally.
         $fid = (string) $bundle->get('flat_fid')->value;
         $archivedNid = $fid !== '' ? FlatUtils::getParentNidByFid($fid) : FALSE;
         if ($archivedNid === FALSE) {
@@ -595,7 +630,7 @@ class BundleUpdateResourcesForm extends FormBase
         if (!$document->loadXML($archivedXml, LIBXML_NONET)) {
             return $resources;
         }
-        foreach ($ids as $resource_id) {
+        foreach ($unresolved as $resource_id) {
             $resource = $this->findCmdiElement($document, 'ResourceProxy', $resource_id);
             if ($resource) {
                 $resources[$resource_id] = $this->getDomResourceLabel($resource, $resource_id);
@@ -610,29 +645,7 @@ class BundleUpdateResourcesForm extends FormBase
      */
     protected function getResourceFilename(\SimpleXMLElement $resource): string
     {
-        $refs = $resource->xpath('cmd:ResourceRef');
-        if (empty($refs)) {
-            return '';
-        }
-
-        $ref = $refs[0];
-        $latAttributes = $ref->attributes('lat', TRUE);
-
-        if (isset($latAttributes['localURI'])) {
-            return basename((string) $latAttributes['localURI']);
-        }
-
-        if (isset($latAttributes['flatURI'])) {
-            $nid = FlatUtils::getParentNidByFid((string) $latAttributes['flatURI']);
-            if ($nid !== FALSE) {
-                $node = Node::load($nid);
-                if ($node) {
-                    return (string) $node->getTitle();
-                }
-            }
-        }
-
-        return '';
+        return $this->getDomResourceFilename(dom_import_simplexml($resource));
     }
 
     /**
@@ -640,12 +653,7 @@ class BundleUpdateResourcesForm extends FormBase
      */
     protected function getResourceFid(\SimpleXMLElement $resource): string
     {
-        $refs = $resource->xpath('cmd:ResourceRef');
-        if (empty($refs)) {
-            return '';
-        }
-        $attributes = $refs[0]->attributes('lat', TRUE);
-        return isset($attributes['flatURI']) ? trim((string) $attributes['flatURI'], '/') : '';
+        return $this->getDomResourceFid(dom_import_simplexml($resource));
     }
 
     /**
@@ -653,6 +661,10 @@ class BundleUpdateResourcesForm extends FormBase
      */
     protected function getDomResourceFid(\DOMElement $resource): string
     {
+        $node = $this->resolveResourceNode($resource);
+        if ($node && $node->hasField('field_fid') && !$node->get('field_fid')->isEmpty()) {
+            return (string) $node->get('field_fid')->value;
+        }
         foreach ($resource->getElementsByTagName('*') as $element) {
             if ($element->localName !== 'ResourceRef') {
                 continue;
@@ -839,6 +851,10 @@ class BundleUpdateResourcesForm extends FormBase
      */
     protected function getDomResourceLabel(\DOMElement $resource, string $resource_id): string
     {
+        $filename = $this->getDomResourceFilename($resource);
+        if ($filename !== '') {
+            return $filename;
+        }
         foreach ($resource->getElementsByTagName('*') as $element) {
             if ($element->localName !== 'ResourceRef') {
                 continue;
@@ -862,6 +878,102 @@ class BundleUpdateResourcesForm extends FormBase
         }
 
         return $resource_id;
+    }
+
+    /** Resolve only identifiers in this CMDI; never crawl or dereference URLs. */
+    protected function resolveResourceNode(\DOMElement $resource): ?\Drupal\node\NodeInterface
+    {
+        $identifiers = [];
+        foreach ($resource->getElementsByTagName('*') as $ref) {
+            if ($ref->localName !== 'ResourceRef') {
+                continue;
+            }
+            foreach ($ref->attributes as $attribute) {
+                if ($attribute->localName === 'flatURI') {
+                    $identifiers[] = trim($attribute->value);
+                }
+            }
+            $identifiers[] = trim($ref->textContent);
+        }
+        foreach (array_filter(array_unique($identifiers)) as $identifier) {
+            if (!array_key_exists($identifier, $this->resourceNodes)) {
+                $values = [$identifier];
+                if (preg_match('~^(?:https?://hdl\.handle\.net/|hdl:)(.+)$~i', $identifier, $match)
+                    || preg_match('~^\d+(?:\.\d+)*/.+$~', $identifier)) {
+                    $handle = isset($match[1]) ? $match[1] : $identifier;
+                    $values = [$handle, 'hdl:' . $handle, 'https://hdl.handle.net/' . $handle, 'http://hdl.handle.net/' . $handle];
+                }
+                elseif (preg_match('~/(?:islandora/object|rest)/([^/#?]+)~', $identifier, $match)) {
+                    $values[] = rawurldecode($match[1]);
+                }
+                $values[] = explode('#', $identifier, 2)[0];
+                $database = \Drupal::database();
+                $this->resourceNodes[$identifier] = NULL;
+                foreach (['field_fid', 'field_handle', 'field_pid'] as $field) {
+                    $table = 'node__' . $field;
+                    if (!$database->schema()->tableExists($table)) {
+                        continue;
+                    }
+                    // Exact indexed comparisons avoid EntityQuery's string
+                    // LIKE lookup over the entire repository identifier table.
+                    $nid = $database->select($table, 'identifier')
+                        ->fields('identifier', ['entity_id'])
+                        ->condition('deleted', 0)
+                        ->condition($field . '_value', array_unique($values), 'IN')
+                        ->range(0, 1)->execute()->fetchField();
+                    if ($nid && ($node = Node::load($nid))) {
+                        $this->resourceNodes[$identifier] = $node;
+                        break;
+                    }
+                }
+            }
+            if ($this->resourceNodes[$identifier]) {
+                return $this->resourceNodes[$identifier];
+            }
+        }
+        return NULL;
+    }
+
+    /** Use the original media file's name, with the repository title as fallback. */
+    protected function getDomResourceFilename(\DOMElement $resource): string
+    {
+        foreach ($resource->getElementsByTagName('*') as $ref) {
+            if ($ref->localName === 'ResourceRef') {
+                foreach ($ref->attributes as $attribute) {
+                    if ($attribute->localName === 'localURI' && trim($attribute->value) !== '') {
+                        return basename($attribute->value);
+                    }
+                }
+            }
+        }
+        $node = $this->resolveResourceNode($resource);
+        if (!$node) {
+            return '';
+        }
+        $nid = $node->id();
+        if (!array_key_exists($nid, $this->resourceFilenames)) {
+            $this->resourceFilenames[$nid] = (string) $node->label();
+            $manager = \Drupal::entityTypeManager();
+            if (!$manager->hasDefinition('media')) {
+                return $this->resourceFilenames[$nid];
+            }
+            $storage = $manager->getStorage('media');
+            $ids = $storage->getQuery()->accessCheck(FALSE)
+                ->condition('field_media_of', $nid)->execute();
+            foreach ($storage->loadMultiple($ids) as $media) {
+                $use = $media->hasField('field_media_use') ? $media->get('field_media_use')->entity : NULL;
+                if (!$use || $use->label() !== 'Original File') {
+                    continue;
+                }
+                $source = $media->getSource()->getConfiguration()['source_field'] ?? NULL;
+                $file = $source && $media->hasField($source) ? $media->get($source)->entity : NULL;
+                if ($file instanceof \Drupal\file\FileInterface && $file->getFilename() !== '') {
+                    $this->resourceFilenames[$nid] = $file->getFilename();
+                    break;
+                }
+            }
+        }
+        return $this->resourceFilenames[$nid];
     }
 
     /**

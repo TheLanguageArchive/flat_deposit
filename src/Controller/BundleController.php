@@ -4,7 +4,6 @@ namespace Drupal\flat_deposit\Controller;
 
 use Drupal\Core\Controller\ControllerBase;
 use Drupal\Core\Access\AccessResult;
-use Drupal\file\Entity\File;
 use Drupal\node\Entity\Node;
 use Drupal\Core\Session\AccountInterface;
 use Drupal\flat_deposit\Access\DepositWriteAccessTrait;
@@ -12,6 +11,7 @@ use Drupal\flat_deposit\Entity\FlatBundle;
 use Drupal\flat_deposit\Entity\FlatBundleInterface;
 use Drupal\flat_deposit\Helper\FlatBundleHelper;
 use Drupal\flat_deposit\Helper\FlatUtils;
+use Drupal\flat_deposit\Helper\StagingPath;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 
 class BundleController extends ControllerBase
@@ -40,7 +40,8 @@ class BundleController extends ControllerBase
 
         return AccessResult::allowedIf($allowed)
             ->addCacheContexts(['user'])
-            ->addCacheTags(['node:' . $node->id(), 'flat_permissions_policy:' . $node->id()]);
+            // Depend on every node whose write policy or membership decides access.
+            ->addCacheTags(\Drupal::service('flat_permissions.permissions_manager')->policyCacheTags((int) $node->id(), 'write'));
     }
 
     /**
@@ -98,6 +99,17 @@ class BundleController extends ControllerBase
         return $this->formBuilder()->getForm('Drupal\flat_deposit\Form\BundleEnterCmdiForm');
     }
 
+    /**
+     * Builds the bundle-actions form on its stable AJAX endpoint.
+     */
+    public function bundleActions(FlatBundleInterface $flat_bundle)
+    {
+        return $this->formBuilder()->getForm(
+            'Drupal\flat_deposit\Form\BundleActionsBlockForm',
+            $flat_bundle
+        );
+    }
+
     public function editMetadata()
     {
         return $this->formBuilder()->getForm('Drupal\flat_deposit\Form\BundleEditCmdiForm');
@@ -130,11 +142,16 @@ class BundleController extends ControllerBase
     /**
      * Builds an unsaved update-flavour flat_bundle from an archived node.
      *
-     * Fetches the archived CMDI from Fedora, writes it into the depositor's
-     * metadata:// area, and pre-populates flat_type='update', flat_fid, and
-     * flat_cmdi_file on a fresh staging entity. flat_location / flat_source
-     * are intentionally left empty so the standard entity form's directory
-     * picker prompts for them.
+     * Pre-populates flat_type='update', flat_fid and the parent on a fresh
+     * staging entity. flat_location / flat_source are intentionally left
+     * empty so the standard entity form's directory picker prompts for them.
+     *
+     * Opening the update form (a GET, which may also be a prefetch or a
+     * cross-site embed) has no side effects: the archived CMDI is only read
+     * here to check it is available. No file or directory is written and no
+     * file entity is created; FlatBundleForm fetches the CMDI again when the
+     * form is submitted and stores it as the bundle's record.cmdi (see
+     * FlatBundleForm::fetchArchivedCmdi() and ::createArchivedCmdiFile()).
      *
      * Shared by BundleController::updateBundle (standalone route) and
      * flat_browser's cb_view=update_bundle pane render.
@@ -146,7 +163,6 @@ class BundleController extends ControllerBase
     public static function prepareUpdateStagingEntity(Node $node)
     {
         $user = \Drupal::currentUser();
-        $file_system = \Drupal::service('file_system');
         $messenger = \Drupal::messenger();
 
         if (!$node->hasField('field_fid') || $node->get('field_fid')->isEmpty()) {
@@ -164,31 +180,21 @@ class BundleController extends ControllerBase
             }
         }
 
+        // Read-only preflight: do not offer a form that could never be saved.
         $cmdiXml = FlatUtils::getCmdiFile($node->id());
         if (!is_string($cmdiXml) || $cmdiXml === '') {
             $messenger->addError(t('Unable to fetch the archived bundle metadata from the archive; cannot start an update.'));
             return new RedirectResponse(FlatUtils::repositoryUrl($node)->toString());
         }
 
-        $safeUserName = str_replace('@', '_at_', $user->getAccountName());
-        $metadataDir = 'metadata://' . $safeUserName . '/.bundle';
-        if (!is_dir($metadataDir)) {
-            $file_system->mkdir($metadataDir, NULL, TRUE);
+        try {
+            // Only validates the account name; the directory is created on submit.
+            StagingPath::userMetadataArea($user, '.bundle');
         }
-        $cmdiUri = $metadataDir . '/update_' . uniqid() . '.cmdi';
-        if (file_put_contents($cmdiUri, $cmdiXml) === FALSE) {
-            $messenger->addError(t('Cannot write the archived CMDI to the staging directory (%uri).', ['%uri' => $cmdiUri]));
+        catch (\Drupal\flat_deposit\Helper\UnsafeStagingPathException $exception) {
+            $messenger->addError(t('Your account name cannot be used for a staging directory; cannot start an update.'));
             return new RedirectResponse(FlatUtils::repositoryUrl($node)->toString());
         }
-        $cmdiFile = File::create([
-            'filename' => 'record.cmdi',
-            'uri' => $cmdiUri,
-            'status' => 1,
-            'filemime' => 'application/x-cmdi+xml',
-            'uid' => $user->id(),
-        ]);
-        $cmdiFile->setPermanent();
-        $cmdiFile->save();
 
         return \Drupal::entityTypeManager()->getStorage('flat_bundle')->create([
             'title' => $node->getTitle(),
@@ -198,7 +204,6 @@ class BundleController extends ControllerBase
             'flat_parent' => $parentNid ?: NULL,
             'flat_parent_title' => $parentTitle,
             'flat_cmdi_option' => 'import',
-            'flat_cmdi_file' => ['target_id' => $cmdiFile->id()],
             'flat_bundle_status' => FlatBundle::STATUS_OPEN,
         ]);
     }

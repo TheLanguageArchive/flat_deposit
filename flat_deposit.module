@@ -8,6 +8,7 @@ use Drupal\flat_deposit\Form\Entity\FlatBundleForm;
  * Implements hook_page_attachments().
  */
 function flat_deposit_page_attachments(array &$attachments) {
+  $attachments['#cache']['contexts'][] = 'user';
   $request = \Drupal::request();
   if ($request->query->has('flat_deposit_poll_node') && $request->query->has('flat_deposit_poll_label')) {
     $attachments['#attached']['library'][] = 'flat_deposit/bundle_status_refresh';
@@ -213,7 +214,7 @@ function flat_deposit_preprocess_block(&$variables)
                 $meta_markup = '<div class="context-meta"><span class="meta-tag">' . t('Collection:') . ' <strong>' . htmlspecialchars($parent_title, ENT_QUOTES, 'UTF-8') . '</strong></span></div>';
             }
             if ($node->get('flat_type')->value == "new") {
-                $new_title = 'New bundle: <i>' . $title . '</i>' . $meta_markup;
+                $new_title = 'New bundle: <i>' . \Drupal\Component\Utility\Html::escape((string) $title) . '</i>' . $meta_markup;
                 $variables['content']['#title'] = Drupal\Core\Render\Markup::create($new_title);
             }
             if ($node->get('flat_type')->value == "update") {
@@ -314,7 +315,7 @@ function flat_deposit_button_style(string $label): array
         return ['icon' => 'plus-circle', 'variant' => 'primary'];
     }
     if (str_contains($label, 'validate') || str_contains($label, 'submit') || str_contains($label, 'save') || str_contains($label, 'confirm')) {
-        return ['icon' => 'check-circle', 'variant' => 'primary'];
+        return ['icon' => 'check', 'variant' => 'primary'];
     }
 
     return ['icon' => 'arrow-right', 'variant' => 'default'];
@@ -333,13 +334,15 @@ function flat_deposit_svg_icon(string $name, string $class = 'flat-deposit-butto
         'edit' => '<path d="M4 20h4l11-11-4-4L4 16v4zM13.5 6.5l4 4"/>',
         'archive' => '<path d="M4 7h16v13H4zM3 4h18v3H3zM9 12h6"/>',
         'download' => '<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>',
-        'check-circle' => '<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>',
+        'check' => '<path d="M5 12.5l4.5 4.5L19 7"/>',
         'arrow-right' => '<path d="M5 12h14M14 7l5 5-5 5"/>',
         'info' => '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/>',
     ];
     $path = $paths[$name] ?? $paths['arrow-right'];
 
-    return '<svg class="' . $class . '" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' . $path . '</svg>';
+    $icon_class = $class . ($name === 'check' ? ' flat-deposit-button__icon--check' : '');
+    $stroke_width = $name === 'check' ? '3' : '2';
+    return '<svg class="' . $icon_class . '" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="' . $stroke_width . '" stroke-linecap="round" stroke-linejoin="round">' . $path . '</svg>';
 }
 
 /**
@@ -443,6 +446,7 @@ function flat_deposit_form_bundle_actions_block_form_alter(&$form, FormStateInte
             $form['#attached']['library'][] = 'flat_deposit/bundle_status_refresh';
             if (in_array($flat_bundle_status, ['validating', 'archiving', 'processing'], TRUE)) {
                 $form['#attributes']['data-flat-deposit-bundle-refresh'] = 'true';
+                $form['#attributes']['data-flat-deposit-bundle-id'] = (string) $node->id();
                 $form['#attributes']['data-flat-deposit-bundle-refresh-url'] = $node->toUrl('canonical')->toString();
                 $form['#attributes']['data-flat-deposit-bundle-parent-id'] = (string) $node->get('flat_parent')->target_id;
                 $form['#attributes']['data-flat-deposit-dashboard-url'] = \Drupal\Core\Url::fromRoute('flat_deposit.dashboard')->toString();
@@ -455,10 +459,12 @@ function flat_deposit_form_bundle_actions_block_form_alter(&$form, FormStateInte
                 case 'open': {
                         if (empty($flat_cmdi_file_id)) {
                             $form['actions']['validate_bundle']['#disabled'] = TRUE;
-                            $desc = t('Your bundle has been created. The next step is to enter description metadata for the bundle.');
+                            $desc = t('Your bundle has been created. The next step is to enter descriptive metadata for the bundle.');
                         } else {
                             $form['actions']['validate_bundle']['#disabled'] = FALSE;
-                            $desc = t('Metadata is attached. The bundle is now ready to be validated before archiving.');
+                            $desc = $is_update_bundle
+                                ? t('The bundle is ready to be validated before archiving.')
+                                : t('Metadata is attached. The bundle is ready to be validated before archiving.');
                         }
                         $form['actions']['edit_bundle']['#disabled'] = FALSE;
                         $status_label = t('Open');
@@ -514,6 +520,14 @@ function flat_deposit_form_bundle_actions_block_form_alter(&$form, FormStateInte
                     }
             }
 
+            // A DoorKeeper job may be reading the frozen bundle, or an operator
+            // still has to decide what happened to it. Nothing may change or
+            // remove the bundle until then (see FlatDepositEntityAccessControlHandler).
+            $locked_for_changes = $node->isLockedForChanges();
+            if ($locked_for_changes && !$node->isProcessing()) {
+                $desc = t('This bundle needs attention from the archive staff before it can be changed or processed again.');
+            }
+
             $form['actions']['bundle_status'] = [
                 '#weight' => -100,
                 '#markup' => \Drupal\Core\Render\Markup::create(
@@ -539,6 +553,22 @@ function flat_deposit_form_bundle_actions_block_form_alter(&$form, FormStateInte
             } elseif (!empty($flat_cmdi_file_id) && $flat_bundle_status == 'open') {
                 flat_deposit_mark_next_step($form['actions']['validate_bundle']);
             }
+
+            if ($locked_for_changes) {
+                foreach (['delete_bundle', 'edit_bundle', 'enter_metadata', 'edit_metadata', 'validate_bundle', 'archive_bundle', 'reopen_bundle'] as $action) {
+                    if (isset($form['actions'][$action])) {
+                        // #disabled is also enforced server-side: a disabled
+                        // button cannot become the triggering element.
+                        $form['actions'][$action]['#disabled'] = TRUE;
+                        // Do not highlight a locked action as the next step.
+                        $classes = (array) ($form['actions'][$action]['#attributes']['class'] ?? []);
+                        if (in_array('flat-deposit-button--next', $classes, TRUE)) {
+                            $form['actions'][$action]['#attributes']['class'] = array_values(array_diff($classes, ['flat-deposit-button--next']));
+                            unset($form['actions'][$action]['#attributes']['style']);
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -558,37 +588,20 @@ function flat_deposit_preprocess_fieldset(&$variables)
 
 /**
  * Implements hook_entity_presave().
+ *
+ * A file created through JSON:API gets a MIME type derived on the server
+ * from its name (or URI); a client-supplied "filemime" is never kept. Only
+ * the DoorKeeper sync account ("doorkeeper sync file entities") may create
+ * file entities directly, and it registers them through the REST and
+ * /flat-doorkeeper-sync/batch endpoints, not JSON:API. The status is left to
+ * core: a file becomes permanent once a media entity uses it, and unused
+ * temporary files are removed by cron. Request bodies are never logged.
  */
 function flat_deposit_entity_presave($entity) {
-  if (
-    $entity->getEntityTypeId() === 'file' &&
-    $entity->isNew()
-  ) {
-    $route = \Drupal::routeMatch()->getRouteName();
-
-    if (str_starts_with($route, 'jsonapi.')) {
-      $request = \Drupal::requestStack()->getCurrentRequest();
-      $raw_content = $request->getContent();
-      $data = json_decode($raw_content, TRUE);
-
-      \Drupal::logger('flat_deposit')->debug('setting file entity status to TRUE');
-
-      $entity->set('status', TRUE);
-
-      \Drupal::logger('flat_deposit')->debug('Raw JSON: @json', ['@json' => $raw_content]);
-
-      if (!empty($data['data']['attributes']['filemime'])) {
-        $provided_mime = $data['data']['attributes']['filemime'];
-
-        \Drupal::logger('flat_deposit')->notice('Overriding detected filemime with: @mime', ['@mime' => $provided_mime]);
-
-        // Forcefully override.
-        $entity->set('filemime', $provided_mime);
-      }
-      else {
-        \Drupal::logger('flat_deposit')->warning('No filemime attribute found in JSON:API upload.');
-      }
-    }
+  if ($entity instanceof \Drupal\file\FileInterface
+    && $entity->isNew()
+    && str_starts_with((string) \Drupal::routeMatch()->getRouteName(), 'jsonapi.')) {
+    \Drupal\flat_deposit\Helper\ServerFileMime::apply($entity, \Drupal::service('file.mime_type.guesser'));
   }
 }
 
@@ -640,5 +653,16 @@ function flat_deposit_views_post_render(\Drupal\views\ViewExecutable $view, arra
         return;
       }
     }
+  }
+}
+
+/** Publishes background bundle state changes without a dashboard poll. */
+function flat_deposit_flat_bundle_update(\Drupal\Core\Entity\EntityInterface $bundle): void {
+  $original = method_exists($bundle, 'getOriginal') ? $bundle->getOriginal() : ($bundle->original ?? NULL);
+  if (\Drupal::hasService('flat_browser.push') && method_exists($bundle, 'getStatus')
+    && (!$original || $original->getStatus() !== $bundle->getStatus())) {
+    \Drupal::service('flat_browser.push')->publish((int) $bundle->getOwnerId(), 'bundle.status', [
+      'bundle_id' => (string) $bundle->id(), 'status' => $bundle->getStatus(),
+    ]);
   }
 }

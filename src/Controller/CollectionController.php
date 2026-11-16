@@ -35,7 +35,8 @@ class CollectionController extends ControllerBase
 
         return AccessResult::allowedIf($allowed)
             ->addCacheContexts(['user'])
-            ->addCacheTags(['node:' . $node->id(), 'flat_permissions_policy:' . $node->id()]);
+            // Depend on every node whose write policy or membership decides access.
+            ->addCacheTags(\Drupal::service('flat_permissions.permissions_manager')->policyCacheTags((int) $node->id(), 'write'));
     }
 
     public function addCollection(Node $node)

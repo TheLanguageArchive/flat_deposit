@@ -5,6 +5,15 @@ class IngestServiceException extends Exception
 }
 
 /**
+ * DoorKeeper accepted a SIP but did not finish it within the caller's wait.
+ *
+ * The SIP may still be ingested; it must be polled, never resubmitted.
+ */
+class IngestPendingException extends IngestServiceException
+{
+}
+
+/**
  * Interface SIP
  */
 abstract class SIP
@@ -83,7 +92,7 @@ abstract class SIP
         // Could not extract the default value because it is either indeterminate, or
         // not scalar. You'll need to provide a default value in
         // config/install/flat_deposit.settings.yml and config/schema/flat_deposit.schema.yml.
-        $base_name = \Drupal::config('flat_deposit.settings')->get('flat_deposit_ingest_service')['error_log_file'];
+        $base_name = \Drupal\flat_deposit\Helper\IngestPath::directory('ingest_logs');
 
         // put feedback on screen if logging is set and error_log dir is not accessible
         if ((!file_exists($base_name) || !is_writable($base_name)) && $this->logProcess) {
@@ -105,16 +114,11 @@ abstract class SIP
 
         $this->test = $test;
 
-        // The SIP bag is written into the shared "bags" area (a sibling of the
-        // freeze root) as bags/<sipId>, without an owner subdirectory. This is
-        // exactly where the DoorKeeper servlet reads each SIP from by its bare
-        // sipId (the flow config resolves the bag as {base}/bags/{sip}), and it
-        // matches prod, where a shared doorkeeper-bags volume is mounted at both
-        // this Drupal path and the DoorKeeper's /app/flat/deposit/bags. The SIP
-        // resources stay in the freeze area and are referenced in place by their
-        // absolute freeze:// paths, so they are unaffected by this location.
-        $freezeRoot = \Drupal::service("file_system")->realpath('freeze://');
-        $this->frozenSipDir = dirname($freezeRoot) . '/bags/' . $this->sipId . '/';
+        // DoorKeeper looks up the SIP by its bare ID below its configured bags
+        // directory. Do not infer that directory from the freeze stream wrapper:
+        // deployments may configure those locations independently.
+        $bagsRoot = \Drupal\flat_deposit\Helper\IngestPath::directory('bags');
+        $this->frozenSipDir = $bagsRoot . '/' . $this->sipId . '/';
 
         $this->cmdiTarget = $this->frozenSipDir .  'metadata/record.cmdi';
 
@@ -220,31 +224,53 @@ abstract class SIP
         $policy = $this->info['policy'];
         $visibility = $this->info['visibility'];
 
-        if ($policy != "inherited") {
+        $this->writeOwnerOverride();
 
-            //$fname = drupal_get_path('module', 'flat_deposit') . '/Helpers/IngestService/Policies/' . $policy . '.n3';
-            $fname = \Drupal::service('extension.list.module')->getPath('flat_deposit') . '/Helpers/IngestService/Policies/' . $policy . '.n3';
+        if ($policy == "inherited") {
+            $this->logging('No direct access policy selected; inheriting from the collection');
+        } else {
 
-            $string = file_get_contents($fname);
-            $new_string = preg_replace('/ACCOUNT_NAME/', $this->owner, $string);
-
-            if (($visibility == 'hide') && ($policy == 'private')) {
-
-                $new_string .= "\n";
-                $new_string .= "# hide the whole SIP\n";
-                $new_string .= "[acl:accessTo <sip>; acl:mode lat:Hide; acl:agentClass foaf:Agent].\n";
-            }
-
-            $cmdi_dir = dirname($this->cmdiTarget);
-            $write = file_put_contents($cmdi_dir . '/policy.n3', $new_string);
-
-            if (!$write) {
-                throw new \IngestServiceException('Unable to write policy to target location (' . $cmdi_dir . ')');
-            }
+            $this->writeAccessPolicyJson($policy, $visibility);
         }
 
         $this->logging('Finishing generatePolicy');
         return TRUE;
+    }
+
+    /** Write the flat_permissions read policy transported with this SIP. */
+    protected function writeAccessPolicyJson($policy, $visibility)
+    {
+        $roles = ['public' => ['anonymous', 'authenticated'], 'authenticated' => ['authenticated'], 'academic' => ['academic'], 'private' => ['none']];
+        if (!isset($roles[$policy])) {
+            throw new \IngestServiceException('Unknown access policy: ' . $policy);
+        }
+        $rule = ['roles' => $roles[$policy], 'visibility' => $policy === 'private' && $visibility === 'hide' ? 'invisible' : 'visible'];
+        if (in_array($policy, ['academic', 'private'], TRUE)) {
+            $accounts = \Drupal::entityTypeManager()->getStorage('user')->loadByProperties(['name' => $this->owner]);
+            $account = $accounts ? reset($accounts) : NULL;
+            $rule['users'] = $account && \Drupal::hasService('flat_permissions.principal_manager')
+                ? [\Drupal::service('flat_permissions.principal_manager')->principalForAccount($account)]
+                : [(string) $this->owner];
+        }
+        $document = ['version' => 1, 'source' => ['system' => 'flat_deposit', 'owner' => (string) $this->owner], 'read' => ['all' => $rule], 'write' => NULL];
+        try {
+            $json = json_encode($document, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n";
+        } catch (\JsonException $exception) {
+            throw new \IngestServiceException('Unable to encode the access policy: ' . $exception->getMessage());
+        }
+        $target = dirname($this->cmdiTarget) . '/access-policy.json';
+        if (file_put_contents($target, $json) === FALSE) {
+            throw new \IngestServiceException('Unable to write access policy to target location (' . dirname($this->cmdiTarget) . ')');
+        }
+    }
+
+    /** Write the Owner-action override used when no legacy policy.n3 exists. */
+    protected function writeOwnerOverride()
+    {
+        $owner = str_replace(["\\", "\r", "\n"], ["\\\\", "\\r", "\\n"], (string) $this->owner);
+        if (file_put_contents(dirname($this->cmdiTarget) . '/owner.properties', 'owner.user.name=' . $owner . PHP_EOL) === FALSE) {
+            throw new \IngestServiceException('Unable to write the owner override');
+        }
     }
 
 
@@ -252,7 +278,6 @@ abstract class SIP
      * A function to create a bag for the SIP, using Python bagit implementation https://pypi.org/project/bagit.py
      *
      * @throws IngestServiceException Error making bag
-     * @throws IngestServiceException Error creating zip file
      * @return boolean
      */
     function createBag()
@@ -267,7 +292,7 @@ abstract class SIP
         // resolve.
         $env_path = 'PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin ';
 
-        $command = $env_path . $bagit_executable . ' --md5 --quiet ' . '"' . $this->frozenSipDir .  '" 2>&1';
+        $command = $env_path . $bagit_executable . ' --md5 --quiet ' . escapeshellarg($this->frozenSipDir) . ' 2>&1';
 
         exec($command, $output, $return);
 
@@ -278,24 +303,33 @@ abstract class SIP
             throw new \IngestServiceException($message);
         }
 
-        // create zip file from the bag directory
-        $command = $env_path . \Drupal::service('extension.list.module')->getPath('flat_deposit') . '/Helpers/scripts/zip_sip.sh "' . $this->frozenSipDir . '" "' . $this->sipId . '" 2>&1';
+        // DoorKeeper reads the shared bag directory; no ZIP is needed.
+        $this->logging('Finishing createBag');
+        return TRUE;
+    }
 
+    /** Build the upload archive only for the legacy SWORD transport. */
+    protected function createSipZip()
+    {
+        $env_path = 'PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin ';
+        $script = \Drupal::service('extension.list.module')->getPath('flat_deposit') . '/Helpers/scripts/zip_sip.sh';
+        $command = $env_path . escapeshellarg($script) . ' ' . escapeshellarg($this->frozenSipDir)
+            . ' ' . escapeshellarg($this->sipId) . ' 2>&1';
         exec($command, $output_prep, $return);
 
         if ($return) {
-            $this->logging("createBag: '$command' failed (exit $return): " . implode("\n", $output_prep));
+            $this->logging("createSipZip: '$command' failed (exit $return): " . implode("\n", $output_prep));
             $message = 'Error creating zip file;';
             throw new \IngestServiceException($message);
         }
 
-        $this->logging('Finishing createBag');
         return TRUE;
     }
 
     function doSword()
     {
         $this->logging('Starting doSword');
+        $this->createSipZip();
         $zipName = $this->sipId . '.zip';
         $path = dirname($this->frozenSipDir);
 
@@ -344,7 +378,10 @@ abstract class SIP
 
         \Drupal::moduleHandler()->loadInclude('flat_deposit', 'php', '/Helpers/IngestService/Doorkeeper');
         $dk = new \Doorkeeper();
-        $fid = $dk->checkStatus($this->sipId, 1800);
+        // Interactive callers bound the wait (see PendingIngest); others keep
+        // the historic 30 minutes.
+        $maxWait = isset($this->info['max_wait']) ? (int) $this->info['max_wait'] : 1800;
+        $fid = $dk->checkStatus($this->sipId, $maxWait);
 
         $this->fid = $fid;
 
@@ -369,9 +406,13 @@ abstract class SIP
 
         $parentFid = $this->parentFid ? $this->parentFid : NULL;
 
+        $bundleName = isset($this->info['bundle_name'])
+            ? (string) $this->info['bundle_name']
+            : NULL;
+
         \Drupal::moduleHandler()->loadInclude('flat_deposit', 'php', '/Helpers/IngestService/Doorkeeper');
         $dk = new \Doorkeeper();
-        $dk->triggerServlet($this->sipId, $query, $namespace, $parentFid);
+        $dk->triggerServlet($this->sipId, $query, $namespace, $parentFid, $bundleName);
 
         $this->logging('Finishing dispatchDoorkeeper');
 
@@ -437,8 +478,8 @@ abstract class SIP
         // Could not extract the default value because it is either indeterminate, or
         // not scalar. You'll need to provide a default value in
         // config/install/flat_deposit.settings.yml and config/schema/flat_deposit.schema.yml.
-        $basePath = \Drupal::config('flat_deposit.settings')->get('flat_deposit_ingest_service')['bag_dir'];
-        $bagDir = $basePath . $this->sipId;
+        $basePath = \Drupal\flat_deposit\Helper\IngestPath::directory('bags');
+        $bagDir = $basePath . '/' . $this->sipId;
         \Drupal\flat_deposit\Helper\FlatBundleHelper::recursiveRmDir($bagDir);
         \Drupal::service("file_system")->rmdir($bagDir);
     }

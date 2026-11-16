@@ -1,16 +1,21 @@
 .external-source-tree {
+  margin: 1rem 0;
   max-height: 22rem;
   overflow: auto;
   padding: 0.35rem;
-  border: 1px solid #d5d9df;
+  border: 1px solid #d2dbe4;
   border-radius: 0.35rem;
-  background: #f5f6f8;
+  background: #f3f7fa;
 }
 
 .external-source-tree ul {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.external-source-tree__children {
+  padding-left: 1.15rem !important;
 }
 
 .external-source-tree__line {
@@ -22,37 +27,51 @@
 }
 
 .external-source-tree__line:hover {
-  background: #e3e6ea;
+  background: #e3edf4;
 }
 
 .external-source-tree__toggle,
 .external-source-tree__folder {
+  box-sizing: border-box;
+  margin: 0;
   border: 0;
+  appearance: none;
   background: transparent;
   color: inherit;
+  font: inherit;
+  line-height: 1.25;
 }
 
 .external-source-tree__toggle {
-  display: inline-grid;
+  display: inline-flex;
   width: 1.5rem;
   height: 1.5rem;
-  place-items: center;
+  flex: 0 0 1.5rem;
+  align-items: center;
+  justify-content: center;
   padding: 0;
   cursor: pointer;
 }
 
-.external-source-tree__toggle span {
-  display: block;
-  font-size: 1.3rem;
+.external-source-tree__toggle svg {
+  width: 16px !important;
+  height: 16px !important;
   transition: transform 120ms ease;
 }
 
-.external-source-tree__toggle.is-expanded span {
+.external-source-tree__toggle.is-expanded svg {
   transform: rotate(90deg);
 }
 
 .external-source-tree__toggle:disabled {
   cursor: default;
+  visibility: hidden;
+}
+
+/* A confirmed-empty lazy folder keeps its downward chevron as a visual leaf
+ * marker. Only structural placeholders with no expansion action stay hidden. */
+.external-source-tree__toggle.is-empty:disabled {
+  visibility: visible;
 }
 
 .external-source-tree__folder {
@@ -74,7 +93,9 @@
 
 .external-source-tree__folder:disabled {
   cursor: default;
-  opacity: 0.75;
+  opacity: 1;
+  color: inherit;
+  -webkit-text-fill-color: currentColor;
 }
 
 .external-source-tree__icon {
@@ -93,13 +114,13 @@
 body.dark-mode .external-source-tree,
 html[data-bs-theme='dark'] .external-source-tree {
   border-color: #4b5563;
-  background: #242424;
-  color: #e2e8f0;
+  background: #202730;
+  color: #e6ebf0;
 }
 
 body.dark-mode .external-source-tree__line:hover,
 html[data-bs-theme='dark'] .external-source-tree__line:hover {
-  background: #303030;
+  background: #202831;
 }
 
 body.dark-mode .external-source-tree__folder.is-selected,
@@ -120,8 +141,8 @@ html[data-bs-theme='dark'] form.flat-bundle-form input[type='file'] {
   color-scheme: dark;
   border: 1px solid #4b5563;
   border-radius: 0.375rem;
-  background: #2d2d2d;
-  color: #f5f5f5;
+  background: #2e3945;
+  color: #f5f7fa;
 }
 
 body.dark-mode form.flat-bundle-form input[type='file']::file-selector-button,
@@ -129,8 +150,8 @@ html[data-bs-theme='dark'] form.flat-bundle-form input[type='file']::file-select
   margin-right: .75rem;
   border: 0;
   border-right: 1px solid #4b5563;
-  background: #3b3b3b;
-  color: #f5f5f5;
+  background: #384a5c;
+  color: #f5f7fa;
 }
 
 body.dark-mode form.flat-bundle-form input[type='file']::-webkit-file-upload-button,
@@ -138,6 +159,6 @@ html[data-bs-theme='dark'] form.flat-bundle-form input[type='file']::-webkit-fil
   margin-right: .75rem;
   border: 0;
   border-right: 1px solid #4b5563;
-  background: #3b3b3b;
-  color: #f5f5f5;
+  background: #384a5c;
+  color: #f5f7fa;
 }

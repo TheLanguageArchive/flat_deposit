@@ -70,35 +70,11 @@ class AdminForm extends ConfigFormBase
       '#required' => TRUE,
     ];
 
-    $form['general']['external'] = [
-      '#type' => 'textfield',
-      '#title' => t('Upload folder for external data'),
-      '#description' => t('Directory where uploaded data will be temporarily stored'),
-      '#default_value' => $general['external'],
-      '#required' => TRUE,
-    ];
-
     $form['general']['external_uploads_enabled'] = [
       '#type' => 'checkbox',
       '#title' => t('Enable external uploads as a bundle data source'),
       '#description' => t('When disabled, External uploads are hidden from every user, including administrators.'),
       '#default_value' => $general['external_uploads_enabled'] ?? TRUE,
-    ];
-
-    $form['general']['metadata'] = [
-      '#type' => 'textfield',
-      '#title' => t('Metadata folder'),
-      '#description' => t('Directory for temporarily storing metadata'),
-      '#default_value' => $general['metadata'],
-      '#required' => TRUE,
-    ];
-
-    $form['general']['freeze'] = [
-      '#type' => 'textfield',
-      '#title' => t('Freeze folder'),
-      '#description' => t('Directory where user bundles will be placed upon validation'),
-      '#default_value' => $general['freeze'],
-      '#required' => TRUE,
     ];
 
     // CMDI profiles
@@ -171,22 +147,6 @@ class AdminForm extends ConfigFormBase
       '#required' => TRUE,
     ];
 
-    $form['ingest_service']['bag_dir'] = [
-      '#type' => 'textfield',
-      '#title' => t('Bag folder'),
-      '#description' => t('Backend directory where bags will be placed'),
-      '#default_value' => $service['bag_dir'],
-      '#required' => TRUE,
-    ];
-
-    $form['ingest_service']['sword_tmp_dir'] = [
-      '#type' => 'textfield',
-      '#title' => t('Sword temporary folder'),
-      '#description' => t('Directory sword uses to temporarily save bags'),
-      '#default_value' => $service['sword_tmp_dir'],
-      '#required' => TRUE,
-    ];
-
     $form['ingest_service']['log_errors'] = [
       '#type' => 'checkbox',
       '#title' => t('Log backend service errors'),
@@ -195,13 +155,6 @@ class AdminForm extends ConfigFormBase
       '#required' => FALSE,
     ];
 
-
-    $form['ingest_service']['error_log_file'] = [
-      '#type' => 'textfield',
-      '#title' => t('Path to error log directory'),
-      '#default_value' => $service['error_log_file'],
-      '#required' => TRUE,
-    ];
 
     $form['ingest_service']['log_all'] = [
       '#type' => 'checkbox',
@@ -299,6 +252,7 @@ class AdminForm extends ConfigFormBase
     $form['doorkeeper'] = [
       '#type' => 'fieldset',
       '#title' => t('DoorKeeper configuration'),
+      '#description' => t('Authentication is managed by the deployment and cannot be edited here.'),
       '#collapsible' => TRUE,
       '#collapsed' => TRUE,
       '#tree' => TRUE,
@@ -476,7 +430,10 @@ class AdminForm extends ConfigFormBase
       ->set('flat_deposit_fits', $form_state->getValue('fits'))
       ->set('flat_deposit_ingest_service', $form_state->getValue('ingest_service'))
       ->set('flat_deposit_sword', $form_state->getValue('sword'))
-      ->set('flat_deposit_doorkeeper', $form_state->getValue('doorkeeper'))
+      ->set('flat_deposit_doorkeeper', array_intersect_key(
+        (array) $form_state->getValue('doorkeeper'),
+        array_flip(['url', 'port']),
+      ))
       ->set('flat_deposit_fedora', $form_state->getValue('fedora'))
       ->set('flat_deposit_solr', $form_state->getValue('solr'))
       ->save();

@@ -4,6 +4,7 @@ namespace Drupal\flat_nextcloud\StreamWrapper;
 
 use Drupal\Core\StreamWrapper\LocalStream;
 use Drupal\Core\Url;
+use Drupal\flat_deposit\Helper\IngestPath;
 
 class NextcloudStreamWrapper extends LocalStream
 {
@@ -30,7 +31,7 @@ class NextcloudStreamWrapper extends LocalStream
    */
   public function getDirectoryPath()
   {
-    return \Drupal::config('flat_nextcloud.settings')->get('data_dir');
+    return IngestPath::directory('nextcloud/data');
   }
 
   /**

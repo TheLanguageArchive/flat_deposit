@@ -181,3 +181,161 @@ function flat_deposit_update_10004()
     );
     return t('Added access choices for previous file versions to update bundles.');
 }
+
+/**
+ * Remove legacy DoorKeeper credentials; authentication uses deployment secrets.
+ */
+function flat_deposit_update_10005()
+{
+    \Drupal::configFactory()->getEditable('flat_deposit.settings')
+        ->clear('flat_deposit_doorkeeper.user')
+        ->clear('flat_deposit_doorkeeper.password')
+        ->clear('flat_deposit_doorkeeper.password_file')
+        ->save();
+    return t('Removed legacy DoorKeeper credentials from Drupal configuration. Mount the DoorKeeper authentication secret before ingesting.');
+}
+
+/** Exposes legacy interrupted dispatches as recoverable failures. */
+function flat_deposit_update_10006() {
+  $keys = \Drupal::database()->select('key_value', 'k')->fields('k', ['name'])
+    ->condition('collection', 'state')
+    ->condition('name', \Drupal::database()->escapeLike('flat_deposit.doorkeeper_job.') . '%', 'LIKE')
+    ->execute()->fetchCol();
+  foreach ($keys as $key) {
+    $job = \Drupal::state()->get($key);
+    if (!is_array($job) || isset($job['job_id'])) continue;
+    if (!empty($job['sip_id'])) {
+      $job['phase'] = 'submitted';
+    }
+    else {
+      $job['phase'] = 'needs_review';
+      $job['recovery_reason'] = 'Legacy dispatch has no durable queue item or SIP ID. Inspect staging before retrying.';
+      $id = (int) substr($key, strlen('flat_deposit.doorkeeper_job.'));
+      $bundle = \Drupal::entityTypeManager()->getStorage('flat_bundle')->load($id);
+      if ($bundle) $bundle->setStatus(!empty($job['validate_only'])
+        ? \Drupal\flat_deposit\Entity\FlatBundle::STATUS_FAILED
+        : \Drupal\flat_deposit\Entity\FlatBundle::STATUS_ARCHIVE_FAILED)->save();
+    }
+    \Drupal::service('flat_deposit.ingest_job_store')->set($key, $job);
+  }
+}
+
+/**
+ * Remove deployment paths superseded by the FLAT_INGEST_DIR environment root.
+ */
+function flat_deposit_update_10007() {
+  \Drupal::configFactory()->getEditable('flat_deposit.settings')
+    ->clear('flat_deposit_general.external')
+    ->clear('flat_deposit_general.metadata')
+    ->clear('flat_deposit_general.freeze')
+    ->clear('flat_deposit_general.ingest_dir')
+    ->clear('flat_deposit_ingest_service.bag_dir')
+    ->clear('flat_deposit_ingest_service.sword_tmp_dir')
+    ->clear('flat_deposit_ingest_service.error_log_file')
+    ->save();
+  return t('Removed independently configurable ingest paths; FLAT_INGEST_DIR now supplies their common root.');
+}
+
+/** Store the successfully validated SIP for a later archive continuation. */
+function flat_deposit_update_10008() {
+  _flat_deposit_install_validated_sip_fields();
+  return t('Added validated SIP tracking to bundles.');
+}
+
+/**
+ * Reconcile both historical update-10008 variants and bundle inheritance.
+ *
+ * Earlier deployment and master copies assigned 10008 to different updates.
+ * This follow-up is safe whichever variant a site has already applied.
+ */
+function flat_deposit_update_10009() {
+  _flat_deposit_install_validated_sip_fields();
+  \Drupal::service('entity_type.manager')->clearCachedDefinitions();
+  \Drupal::service('entity_field.manager')->clearCachedFieldDefinitions();
+  $definitions = \Drupal::service('entity_field.manager')
+    ->getFieldStorageDefinitions('flat_bundle');
+  if (!isset($definitions['flat_policies'])) {
+    throw new \RuntimeException('The flat_bundle access-policy field is missing.');
+  }
+  \Drupal::entityDefinitionUpdateManager()
+    ->updateFieldStorageDefinition($definitions['flat_policies']);
+  return t('Reconciled validated SIP tracking and the inherited bundle access policy.');
+}
+
+/**
+ * Remove the unused synchronous REST ingest resource (/api/deposit/ingest).
+ *
+ * Bundles are submitted through the ingest job queue and DoorKeeper reports
+ * back through flat_doorkeeper_sync; nothing called this endpoint. Its plugin
+ * class is gone, so the raw configuration is deleted here (the entity API
+ * would try to load the missing plugin). Run updatedb before cache:rebuild:
+ * REST route building fails on a resource whose plugin no longer exists.
+ */
+function flat_deposit_update_10010() {
+  $config = \Drupal::configFactory()->getEditable('rest.resource.ingest_service');
+  if ($config->isNew()) {
+    return t('The REST ingest resource was not configured.');
+  }
+  $config->delete();
+  \Drupal::service('router.builder')->setRebuildNeeded();
+  return t('Removed the unused REST ingest resource (/api/deposit/ingest).');
+}
+
+/**
+ * Let cron remove CMDI drafts left behind by opening the update-bundle form.
+ *
+ * Every view of /node/{node}/update-bundle (or the flat_browser update pane)
+ * used to store the archived CMDI as a permanent
+ * metadata://<user>/.bundle/update_*.cmdi file, which was never removed when
+ * the form was not submitted. Drafts without file usage are marked temporary,
+ * so core's file cron deletes them after system.file:temporary_maximum_age.
+ * Files that a bundle uses keep their usage and status.
+ */
+function flat_deposit_update_10011(&$sandbox) {
+  $database = \Drupal::database();
+  if (!isset($sandbox['ids'])) {
+    $query = $database->select('file_managed', 'f')->fields('f', ['fid']);
+    $query->leftJoin('file_usage', 'u', 'u.fid = f.fid');
+    $query->isNull('u.fid')
+      ->condition('f.status', 1)
+      ->condition('f.uri', 'metadata://%/.bundle/' . $database->escapeLike('update_') . '%' . $database->escapeLike('.cmdi'), 'LIKE');
+    $referenced = $database->select('flat_bundle', 'b')->fields('b', ['flat_cmdi_file__target_id'])
+      ->isNotNull('b.flat_cmdi_file__target_id');
+    $query->condition('f.fid', $referenced, 'NOT IN');
+    $sandbox['ids'] = array_map('intval', $query->distinct()->execute()->fetchCol());
+    $sandbox['total'] = count($sandbox['ids']);
+    $sandbox['released'] = 0;
+  }
+
+  $storage = \Drupal::entityTypeManager()->getStorage('file');
+  $usage = \Drupal::service('file.usage');
+  foreach ($storage->loadMultiple(array_splice($sandbox['ids'], 0, 50)) as $file) {
+    if ($file->isPermanent() && !$usage->listUsage($file)) {
+      $file->setTemporary();
+      $file->save();
+      $sandbox['released']++;
+    }
+  }
+
+  $sandbox['#finished'] = $sandbox['total'] ? 1 - count($sandbox['ids']) / $sandbox['total'] : 1;
+  if ($sandbox['#finished'] >= 1) {
+    return t('Marked @count unused update-bundle CMDI drafts as temporary; cron removes them.', ['@count' => $sandbox['released']]);
+  }
+}
+
+/** Installs missing validated SIP fields, preserving existing field data. */
+function _flat_deposit_install_validated_sip_fields(): void {
+  $manager = \Drupal::entityDefinitionUpdateManager();
+  foreach ([
+    'flat_validated_sip_id' => ['Validated DoorKeeper SIP ID', 255],
+    'flat_validation_fingerprint' => ['Validated SIP content fingerprint', 64],
+  ] as $name => [$label, $length]) {
+    if ($manager->getFieldStorageDefinition($name, 'flat_bundle') !== NULL) {
+      continue;
+    }
+    $definition = \Drupal\Core\Field\BaseFieldDefinition::create('string')
+      ->setLabel(t($label))
+      ->setSetting('max_length', $length);
+    $manager->installFieldStorageDefinition($name, 'flat_bundle', 'flat_deposit', $definition);
+  }
+}

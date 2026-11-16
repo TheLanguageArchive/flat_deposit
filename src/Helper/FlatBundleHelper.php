@@ -47,43 +47,47 @@ class FlatBundleHelper
     }
 
     /**
-     * Checks that combination of collection name and bundle is unique for a certain user.
+     * Checks that a bundle name is unique among staging bundles for a parent.
      *
-     * @param $user_id integer drupal id of user for which nodes are queried
-     * @param $collection String title of the parent
-     * @param $bundle_name String title of the node
+     * @param int|string $parent_nid
+     *   Drupal node ID of the parent collection.
+     * @param string $bundle_name
+     *   Proposed bundle title.
+     * @param int|string|null $entity_id
+     *   Current staging entity ID to exclude when editing.
      *
-     * @return bool TRUE if combination of collection and bundle name is unique
+     * @return bool
+     *   TRUE when no other staging bundle under this parent has that title.
      */
-    public static function checkUniquenessNaming($user_id, $collection, $bundle_name, $node_id)
+    public static function checkUniquenessNaming($parent_nid, string $bundle_name, $entity_id = NULL): bool
     {
-        // Uniqueness must be evaluated across all bundles regardless of the
-        // current user's access, since staging directory paths derive from
-        // the names.
-        $query = \Drupal::entityQuery('flat_bundle')
+        if (!$parent_nid) {
+            return TRUE;
+        }
+
+        $storage = \Drupal::entityTypeManager()->getStorage('flat_bundle');
+        $ids = $storage->getQuery()
             ->accessCheck(FALSE)
-            ->condition('title', $bundle_name)
-            ->condition('flat_parent_title', $collection, '=');
+            ->condition('flat_parent', $parent_nid)
+            ->execute();
 
-        $user_node_nids_in_collection = $query->execute();
-
-        if (!empty($user_node_nids_in_collection)) {
-            if (count($user_node_nids_in_collection) > 1) {
-                //more than one node with the same name, so definitely not unique
-                return FALSE;
-            } elseif (count($user_node_nids_in_collection) == 1) {
-                // one node with the same name. Check if its the one we're currently editing in case of an update
-                $key = array_key_first($user_node_nids_in_collection);
-                $nid = $user_node_nids_in_collection[$key];
-                if ($nid == $node_id) {
-                    return TRUE;
-                }
-            } else {
+        foreach ($storage->loadMultiple($ids) as $bundle) {
+            if ($entity_id !== NULL && (string) $bundle->id() === (string) $entity_id) {
+                continue;
+            }
+            if (strcasecmp((string) $bundle->label(), $bundle_name) === 0) {
                 return FALSE;
             }
         }
-
         return TRUE;
+    }
+
+    /** Deletion-only updates have no data source to freeze or restore. */
+    public static function isFolderlessUpdate($node): bool
+    {
+        return $node->get('flat_type')->value === 'update'
+            && !$node->get('flat_location')->value
+            && !$node->get('flat_original_path')->value;
     }
 
     /**
@@ -95,12 +99,15 @@ class FlatBundleHelper
      *
      * @param string $move_direction Direction in which data will be moved. Allowed values are: 'freeze' and 'unfreeze'
      *
-     * @return bool|string new location of the bundle data or false
+     * @return bool|string|null new location, false on failure, or NULL for a folderless update
      */
     public static function moveBundleData($node, $data_type, $move_direction)
     {
         try {
             self::validate_node($node);
+            if ($data_type === 'data' && self::isFolderlessUpdate($node)) {
+                return NULL;
+            }
             $source_location = self::set_original_location($node, $data_type);
             self::validate_source($node, $source_location, $data_type);
             $target_location = self::set_target_location($node, $data_type, $move_direction);
@@ -127,13 +134,18 @@ class FlatBundleHelper
         if (!$parent_node) {
             return;
         }
-        if ($parent_node->hasField('flat_fid')) {
-            $parent_fid = $parent_node->get('flat_fid')->value;
-        } else {
-            return;
+        // getChildrenTitles() follows Drupal's field_member_of entity
+        // reference, so it requires the parent node ID rather than the
+        // unrelated Fedora identifier stored in field_fid/flat_fid.
+        // An update retains the archived bundle's name. Exclude only that
+        // bundle by its exact Fedora ID; other siblings still reserve theirs.
+        $exclude_fid = $node->get('flat_type')->value === 'update'
+            ? (string) $node->get('flat_fid')->value
+            : NULL;
+        $values = FlatUtils::getChildrenTitles($parent_node->id(), $exclude_fid);
+        if ($values === FALSE) {
+            throw new FlatBundleException('Unable to validate bundle-name uniqueness at this location.');
         }
-
-        $values = FlatUtils::getChildrenTitles($parent_fid);
 
         if (in_array(strtoupper($title), array_unique(array_map('strtoupper', $values)))) {
             throw new FlatBundleException("A collection or bundle with the same or very similar name already exists at this location in the archive. Please use a different name.");
@@ -190,8 +202,9 @@ class FlatBundleHelper
                 if (!$owner || !$collection) {
                     throw new FlatBundleException('Unable to determine the original metadata location');
                 }
-                $user_name = str_replace('@', '_at_', $owner->getAccountName());
-                $new_location = 'metadata://' . $user_name . '/' . $collection . '/' . $node->label() . '/record.cmdi';
+                // Throws (a FlatBundleException) for names that would leave
+                // the bundle's own directory.
+                $new_location = StagingPath::bundleMetadataDirectory($node) . '/record.cmdi';
             }
 
             // data handling

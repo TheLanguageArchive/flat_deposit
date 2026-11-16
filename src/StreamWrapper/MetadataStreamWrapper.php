@@ -4,6 +4,7 @@ namespace Drupal\flat_deposit\StreamWrapper;
 
 use Drupal\Core\StreamWrapper\PrivateStream;
 use Drupal\Core\Url;
+use Drupal\flat_deposit\Helper\IngestPath;
 
 class MetadataStreamWrapper extends PrivateStream {
 
@@ -11,7 +12,7 @@ class MetadataStreamWrapper extends PrivateStream {
      * @return string
      */
     public function getDirectoryPath() {
-        return \Drupal::config('flat_deposit.settings')->get('flat_deposit_general')['metadata'];
+        return IngestPath::directory('metadata');
     }
 
     /**

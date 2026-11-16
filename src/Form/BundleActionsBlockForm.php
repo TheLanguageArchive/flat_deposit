@@ -11,6 +11,7 @@ use Drupal\Core\Ajax\AjaxResponse;
 use Drupal\Core\Ajax\ReplaceCommand;
 use Drupal\Core\Ajax\SettingsCommand;
 use Drupal\Core\Form\FormBase;
+use Drupal\Core\Form\FormBuilderInterface;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Render\BubbleableMetadata;
 use Drupal\Core\Render\Markup;
@@ -52,6 +53,15 @@ class BundleActionsBlockForm extends FormBase
         if ($node instanceof \Drupal\flat_deposit\Entity\FlatBundleInterface) {
             {
                 $form['#flat_bundle'] = $node;
+                $ajax_url = $embedded
+                    ? Url::fromRoute('flat_deposit.bundle_actions', ['flat_bundle' => $node->id()])
+                    : NULL;
+                $ajax_options = [
+                    'query' => [
+                        FormBuilderInterface::AJAX_FORM_REQUEST => TRUE,
+                        'embedded' => 1,
+                    ],
+                ];
 
                 $form['actions']['container'] = array(
                     '#type' => 'container',
@@ -79,6 +89,8 @@ class BundleActionsBlockForm extends FormBase
                             'callback' => [$this, 'openMetadataFormAjax'],
                             'wrapper' => 'flat-browser-bundle-pane',
                             'effect' => 'fade',
+                            'url' => $ajax_url,
+                            'options' => $ajax_options,
                         ];
                         $form['actions'][$metadata_action]['#executes_submit_callback'] = FALSE;
                         $form['actions'][$metadata_action]['#limit_validation_errors'] = [];
@@ -114,6 +126,8 @@ class BundleActionsBlockForm extends FormBase
                             'callback' => [$this, 'processingAjax'],
                             'wrapper' => 'flat-browser-bundle-pane',
                             'progress' => ['type' => 'throbber'],
+                            'url' => $ajax_url,
+                            'options' => $ajax_options,
                         ];
                     }
                 }
@@ -133,6 +147,8 @@ class BundleActionsBlockForm extends FormBase
                         'callback' => [$this, 'openBundleEditFormAjax'],
                         'wrapper' => 'flat-browser-bundle-pane',
                         'effect' => 'fade',
+                        'url' => $ajax_url,
+                        'options' => $ajax_options,
                     ];
                     $form['actions']['edit_bundle']['#executes_submit_callback'] = FALSE;
                     $form['actions']['edit_bundle']['#limit_validation_errors'] = [];
@@ -141,6 +157,8 @@ class BundleActionsBlockForm extends FormBase
                         'callback' => [$this, 'openBundleDeleteFormAjax'],
                         'wrapper' => 'flat-browser-bundle-pane',
                         'effect' => 'fade',
+                        'url' => $ajax_url,
+                        'options' => $ajax_options,
                     ];
                     $form['actions']['delete_bundle']['#executes_submit_callback'] = FALSE;
                     $form['actions']['delete_bundle']['#limit_validation_errors'] = [];
@@ -149,6 +167,8 @@ class BundleActionsBlockForm extends FormBase
                         'callback' => [$this, 'refreshBundlePaneAjax'],
                         'wrapper' => 'flat-browser-bundle-pane',
                         'effect' => 'fade',
+                        'url' => $ajax_url,
+                        'options' => $ajax_options,
                     ];
                 }
 
@@ -536,7 +556,12 @@ class BundleActionsBlockForm extends FormBase
                 break;
 
             case 'Re-open bundle':
-                $node->set('flat_bundle_status', 'open');
+                if ($node->isLockedForChanges()) {
+                    $this->messenger()->addError($this->t('The bundle is being validated or archived, or awaits review by the archive staff.'));
+                    $form_state->setRebuild();
+                    break;
+                }
+                $node->setStatus(FlatBundle::STATUS_OPEN);
                 $node->save();
                 \Drupal::messenger()->addMessage('Bundle is open and can be modified again');
                 // Trigger a rebuild so buildForm reloads the fresh entity and

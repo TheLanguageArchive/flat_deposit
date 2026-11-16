@@ -16,6 +16,10 @@ use Drupal\flat_deposit\Ajax\RefreshHierarchyCommand;
 use Drupal\flat_deposit\Cmdi\Creator\CmdiCreator;
 use Drupal\flat_deposit\Cmdi\Creator\CmdiCreatorException;
 use Drupal\flat_deposit\Helper\FlatUtils;
+use Drupal\flat_deposit\Helper\StagingPath;
+use Drupal\flat_deposit\Helper\UnsafeStagingPathException;
+use Drupal\flat_deposit\Ingest\PendingIngest;
+use Drupal\flat_deposit\Ingest\PendingIngestConflictException;
 
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\HttpFoundation\Request;
@@ -213,6 +217,9 @@ class CollectionUpdateForm extends FormBase
             $elements = $formBuilder->getForm();
             \CmdiPresetManager::applyLoadedPreset($elements, $form_state);
             $form['template_container']['elements'] = $elements;
+            CmdiFormAjax::pinUrls($form['template_container']['elements'],
+                Url::fromRoute('flat_deposit.update_collection', ['node' => $nid]),
+                ['query' => ['ajax_form' => 1]]);
 
             // check if everything worked as expected
             if (!is_array($form['template_container']['elements'])) {
@@ -237,6 +244,7 @@ class CollectionUpdateForm extends FormBase
             $node = \Drupal::routeMatch()->getParameter('node');
             $response = new AjaxResponse();
             if ($node) {
+                \Drupal\flat_deposit\Ingest\MetadataReady::queue($node->id(), (string) $form_state->getValue(['data', 'label']));
                 $response->addCommand(new RedirectCommand(Url::fromRoute(
                     'flat_browser.repository',
                     ['node' => (string) $node->get('field_fid')->value],
@@ -258,9 +266,8 @@ class CollectionUpdateForm extends FormBase
         // Only run the full validation and ingest when the Submit button was
         // pressed, not for the AJAX add/remove buttons of the template form.
         $triggeringElement = $form_state->getTriggeringElement();
-        $isDedicatedSubmit = \Drupal::routeMatch()->getRouteName() === 'flat_deposit.update_collection_submit';
         $isSubmitButton = isset($triggeringElement['#name']) && $triggeringElement['#name'] === 'submit';
-        if (!$isDedicatedSubmit && !$isSubmitButton) {
+        if (!$isSubmitButton) {
             return $form;
         }
         $form_state->set('flat_deposit_ingest_succeeded', FALSE);
@@ -309,6 +316,12 @@ class CollectionUpdateForm extends FormBase
         $old_title = $form['template_container']['elements']['title_field'][0]['#default_value'];
 
         if ($old_title !== $new_title) {
+            // Bundles below the collection use its name as a staging
+            // directory name (see StagingPath).
+            if (!StagingPath::isSafeSegment((string) $new_title)) {
+                $form_state->setErrorByName('title', t('Collection names may not contain "/", "\\" or control characters, and may not be "." or "..".'));
+                return $form;
+            }
             if ($parentNid === false) {
                 // Top-level collection has no siblings to compare against, so
                 // the uniqueness check does not apply.
@@ -324,7 +337,13 @@ class CollectionUpdateForm extends FormBase
         }
 
         // 2. Validate that output directory for new cmdi exists or can be created
-        $export_dir = 'metadata://' . str_replace('@', '_at_', $owner) . "/.collection/";
+        try {
+            $export_dir = StagingPath::userMetadataArea((string) $owner, '.collection') . '/';
+        }
+        catch (UnsafeStagingPathException $exception) {
+            $form_state->setErrorByName('owner', t('Specified owner is unknown'));
+            return $form;
+        }
         if (!file_exists($export_dir)) {
             \Drupal::service("file_system")->mkdir($export_dir, null, true);
         }
@@ -410,9 +429,19 @@ class CollectionUpdateForm extends FormBase
         // Any failure in the deposit flow throws an IngestServiceException;
         // surface it as a form error so the update is reported as failed rather
         // than silently succeeding.
+        // The request waits a bounded time; a slow update is reconciled in
+        // the background and blocks a duplicate resubmission meanwhile.
         try {
             $ingest_client = new \IngestClient($sipType, $owner, $cmdiFile, $fidParent, $test, $namespace);
-            $fid = $ingest_client->requestSipIngest($options);
+            $result = PendingIngest::run($ingest_client, $options, PendingIngest::updateScope('collection', $nid), [
+                'uid' => (int) \Drupal::currentUser()->id(),
+                'label' => (string) $new_title,
+                'action' => 'Collection metadata update',
+            ]);
+            $fid = $result['fid'];
+        } catch (PendingIngestConflictException $exception) {
+            $form_state->setErrorByName('error', t('The collection could not be updated: @message', ['@message' => $exception->getMessage()]));
+            return $form;
         } catch (\IngestServiceException $exception) {
             $form_state->setErrorByName('error', t('The collection could not be updated: @message', ['@message' => $exception->getMessage()]));
             return $form;
@@ -423,6 +452,11 @@ class CollectionUpdateForm extends FormBase
                 '@message' => $exception->getMessage(),
             ]);
             $form_state->setErrorByName('error', t('The collection could not be updated because the archive service returned an unexpected error.'));
+            return $form;
+        }
+
+        if (!empty($result['pending'])) {
+            $form_state->set('flat_deposit_ingest_pending', TRUE);
             return $form;
         }
 
@@ -449,11 +483,19 @@ class CollectionUpdateForm extends FormBase
         }
         //$target = 'islandora/object/' . $form_state->getValue(['data', 'fid']);
 
-        \Drupal::messenger()->addMessage(t('Collection has been updated'));
+        if ($form_state->get('flat_deposit_ingest_pending')) {
+            \Drupal::messenger()->addWarning(t('The archive is still processing the collection update. The result will be reported on your deposit dashboard. Do not submit it again.'));
+        }
+        else {
+            \Drupal::messenger()->addMessage(t('Collection has been updated'));
+        }
 
         $response = new AjaxResponse();
         $node = \Drupal::routeMatch()->getParameter('node');
         if ($node) {
+            if ($form_state->get('flat_deposit_ingest_succeeded') === TRUE) {
+                \Drupal\flat_deposit\Ingest\MetadataReady::queue($node->id(), (string) $form_state->getValue(['data', 'label']));
+            }
             $response->addCommand(new RefreshHierarchyCommand($node->id()));
         }
         //$response->addCommand(new RedirectCommand($target));

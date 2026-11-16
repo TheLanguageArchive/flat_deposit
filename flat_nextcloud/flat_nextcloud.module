@@ -5,34 +5,31 @@ use Drupal\Core\Field\BaseFieldDefinition;
 use Drupal\Core\Session\AccountInterface;
 use Drupal\flat_deposit\Entity\FlatBundleInterface;
 use Drupal\flat_nextcloud\Nextcloud;
+use Drupal\flat_nextcloud\OccCommand;
+use Symfony\Component\Process\Process;
 use Drupal\user\Entity\User;
 
 /**
- * Implements hook_form_user_profile_form_alter.
+ * Implements hook_form_FORM_ID_alter() for every user's edit form.
  *
- * Adds Nextcloud-related fields to user profile form if Nextcloud integration
- * is enabled. Access limited to users with 'administer users' permission.
+ * The user form display supplies the fields for all accounts. Only users
+ * with administer users permission may change the Nextcloud mapping.
  */
-function flat_nextcloud_form_user_profile_form_alter(&$form, &$form_state, $form_id) {
-  if (!in_array($form_id, ['user_register_form', 'user_profile_form'])) {
-    return;
+function flat_nextcloud_form_user_form_alter(&$form, &$form_state, $form_id) {
+  if (!\Drupal::currentUser()->hasPermission('administer users')) {
+    foreach (['nextcloud_integration', 'nextcloud_uid'] as $field) {
+      if (isset($form[$field])) {
+        $form[$field]['#access'] = FALSE;
+      }
+    }
   }
+}
 
-  $account_element = &$form['account'];
-  $account_element['nextcloud_integration'] = [
-    '#type' => 'checkbox',
-    '#title' => \Drupal::service('entity_type.manager')
-      ->getDefinition('user')->getFieldDefinition('nextcloud_integration')->getLabel(),
-    '#default_value' => $form_state->getUser()->get('nextcloud_integration')->value ?? FALSE,
-    '#access' => \Drupal::currentUser()->hasPermission('administer users'),
-  ];
-  $account_element['nextcloud_uid'] = [
-    '#type' => 'textfield',
-    '#title' => \Drupal::service('entity_type.manager')
-      ->getDefinition('user')->getFieldDefinition('nextcloud_uid')->getLabel(),
-    '#default_value' => $form_state->getUser()->get('nextcloud_uid')->value ?? '',
-    '#access' => \Drupal::currentUser()->hasPermission('administer users'),
-  ];
+/**
+ * Implements hook_form_FORM_ID_alter() for user_register_form.
+ */
+function flat_nextcloud_form_user_register_form_alter(&$form, &$form_state, $form_id) {
+  flat_nextcloud_form_user_form_alter($form, $form_state, $form_id);
 }
 
 /**
@@ -96,13 +93,23 @@ function flat_nextcloud_data_move_actions($source_location, $target_location) {
   if ($path !== NULL) {
     $config = \Drupal::config('flat_nextcloud.settings');
     $path = dirname($path);
-    $occ_command = 'files:scan --path=' . escapeshellarg($path);
-    // The Nextcloud Docker image runs occ as www-data. Quote the complete
-    // remote command once so a directory name cannot alter the SSH command.
-    $remote_command = 'php ' . escapeshellarg($config->get('occ_path') ?: '/var/www/html/occ') . ' ' . $occ_command;
-    $command = ($config->get('occ_ssh_command') ?: '/usr/bin/ssh -i /etc/flat/ssh/id_nextcloud -o BatchMode=yes -o StrictHostKeyChecking=no -o ConnectTimeout=10 www-data@nextcloud') . ' ' . escapeshellarg($remote_command);
+    try {
+      $process = new Process(OccCommand::scan(
+        $config->get('occ_path') ?: OccCommand::DEFAULT_PATH,
+        $path,
+      ));
+      $process->setTimeout(300);
+      $return_val = $process->run();
+      $output = [$process->getOutput(), $process->getErrorOutput()];
+    }
+    catch (\Throwable $exception) {
+      \Drupal::logger('flat_nextcloud')->error('Nextcloud database scan could not complete for %path: %message', [
+        '%path' => $path,
+        '%message' => $exception->getMessage(),
+      ]);
+      return;
+    }
 
-    exec($command . ' 2>&1', $output, $return_val);
     if ($return_val !== 0) {
       \Drupal::logger('flat_nextcloud')->error('Nextcloud database scan failed for %path (exit code %code): %output', [
         '%path' => $path,

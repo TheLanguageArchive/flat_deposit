@@ -23,6 +23,7 @@ use Drupal\user\EntityOwnerTrait;
  *   label_collection = @Translation("FLAT Reports"),
  *   base_table = "flat_report",
  *   admin_permission = "admin deposit module",
+ *   internal = TRUE,
  *   entity_keys = {
  *     "id" = "id",
  *     "uuid" = "uuid",

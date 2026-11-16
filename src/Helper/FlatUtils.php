@@ -4,14 +4,14 @@ namespace Drupal\flat_deposit\Helper;
 
 use Drupal\node\Entity\Node;
 use Drupal\node\NodeInterface;
+use Drupal\Core\Site\Settings;
 use Drupal\Core\Url;
-use Drupal\search_api\Entity\Index;
 
 /**
  * Drupal-side lookups replacing the former Fedora/Tuque queries.
  *
- * Needs the field_member_of and title_aggregated fields to be indexed in the
- * default_solr_index.
+ * Repository hierarchy lookups use Drupal entities as the source of truth so
+ * deposit forms do not depend on Search API/Solr availability or freshness.
  */
 class FlatUtils
 {
@@ -32,26 +32,39 @@ class FlatUtils
      *
      * @param int|string $nid
      *   Node ID of the collection (islandora_object) node.
+     * @param string|null $exclude_fid
+     *   Exact Fedora identifier of the archived bundle being updated, if any.
      *
-     * @return array
-     *   The titles of all member nodes.
+     * @return array|false
+     *   The titles of all member nodes, or FALSE when the lookup fails.
      */
-    public static function getChildrenTitles($nid)
+    public static function getChildrenTitles($nid, ?string $exclude_fid = NULL)
     {
-        $index = Index::load('default_solr_index');
+        try {
+            $storage = \Drupal::entityTypeManager()->getStorage('node');
+            $ids = $storage->getQuery()
+                ->accessCheck(FALSE)
+                ->condition('field_member_of', $nid)
+                ->execute();
 
-        $query = $index->query();
-        $query->addCondition('field_member_of', $nid);
-
-        $results = $query->execute();
-
-        $titles = [];
-        foreach ($results->getResultItems() as $item) {
-            $title_field = $item->getField('title_aggregated');
-            $titles[] = $title_field ? $title_field->getValues()[0] : '';
+            $titles = [];
+            foreach ($storage->loadMultiple($ids) as $node) {
+                if ($exclude_fid !== NULL && $exclude_fid !== ''
+                    && $node->hasField('field_fid')
+                    && (string) $node->get('field_fid')->value === $exclude_fid) {
+                    continue;
+                }
+                $titles[] = (string) $node->label();
+            }
+            return $titles;
         }
-
-        return $titles;
+        catch (\Throwable $exception) {
+            \Drupal::logger('flat_deposit')->error('Unable to load child titles for parent node @nid: @message', [
+                '@nid' => $nid,
+                '@message' => $exception->getMessage(),
+            ]);
+            return FALSE;
+        }
     }
 
     /**
@@ -160,15 +173,22 @@ class FlatUtils
         if ($fid === NULL || $fid === '') {
             return false;
         }
-        $ids = \Drupal::entityQuery('node')->accessCheck(FALSE)
-            ->condition('type', 'islandora_object')
-            ->condition('field_fid', $fid)
+        // Drupal's PostgreSQL entity query translates string equality into
+        // ILIKE. For this exact identifier lookup that prevents PostgreSQL
+        // from using the existing field_fid_value B-tree index and can result
+        // in a full scan of node__field_fid. Query the field table directly so
+        // the indexed equality operator is retained.
+        $nid = \Drupal::database()
+            ->select('node__field_fid', 'fid')
+            ->fields('fid', ['entity_id'])
+            ->condition('fid.bundle', 'islandora_object')
+            ->condition('fid.deleted', 0)
+            ->condition('fid.field_fid_value', (string) $fid, '=')
             ->range(0, 1)
-            ->execute();
-        if (!$ids) {
-            return false;
-        }
-        return (int) reset($ids);
+            ->execute()
+            ->fetchField();
+
+        return $nid === FALSE ? FALSE : (int) $nid;
     }
 
     /**
@@ -177,7 +197,7 @@ class FlatUtils
      * The CMDI record is stored in Fedora as the "CMD" binary child of the
      * node's own Fedora resource, deposited by the DoorKeeper. flat_deposit
      * fetches it directly from the configured Fedora REST endpoint using a
-     * JWT minted for the current Drupal user — the chullo / flysystem-fedora
+     * JWT minted for the Fedora reader account — the chullo / flysystem-fedora
      * stack is intentionally not on the read path here.
      *
      * @param int|string $nid
@@ -201,32 +221,69 @@ class FlatUtils
             return false;
         }
         $base = rtrim(trim((string) file_get_contents($fcrepo_env)), '/');
-        $jwt = \Drupal::service('jwt.authentication.jwt')->generateToken();
+        // Fedora only trusts tokens carrying the fedoraadmin role, which most
+        // Drupal users (even administrators) lack. Callers have already
+        // checked the real user's access to this node, so mint the token as
+        // the trusted Fedora reader account, like the viewers and ZIP download.
+        $mint = static fn() => \Drupal::service('jwt.authentication.jwt')->generateToken();
+        try {
+            $jwt = \Drupal::hasService('flat_permissions.fedora_reader')
+                ? \Drupal::service('flat_permissions.fedora_reader')->runAs($mint)
+                : $mint();
+        }
+        catch (\RuntimeException $e) {
+            \Drupal::logger('flat_deposit')->error('Cannot fetch CMD: @m', ['@m' => $e->getMessage()]);
+            return false;
+        }
 
         $ch = curl_init("$base/$fid/CMD");
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => TRUE,
-            CURLOPT_SSL_VERIFYPEER => FALSE,
             CURLOPT_HTTPHEADER => [
                 "Authorization: Bearer $jwt",
                 // The DoorKeeper stores CMD as application/x-cmdi+xml; ask for
                 // any XML so Fedora's content negotiation doesn't return 406.
                 'Accept: application/x-cmdi+xml, application/xml;q=0.5, */*;q=0.1',
             ],
-        ]);
+        ] + self::fedoraTlsOptions());
         $body = curl_exec($ch);
         $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $error = curl_error($ch);
         curl_close($ch);
 
         if ($code !== 200 || $body === FALSE) {
-            \Drupal::logger('flat_deposit')->warning('CMD fetch for node @nid (fid @fid) returned HTTP @code', [
+            \Drupal::logger('flat_deposit')->warning('CMD fetch for node @nid (fid @fid) returned HTTP @code @error', [
                 '@nid' => $nid,
                 '@fid' => $fid,
                 '@code' => $code,
+                '@error' => $error,
             ]);
             return false;
         }
 
         return $body;
+    }
+
+    /**
+     * cURL TLS options for requests to Fedora, which carry a user JWT.
+     *
+     * Peer and host verification are always on. A Fedora certificate signed
+     * by a CA outside the system trust store (a local development CA) is
+     * trusted by naming a PEM bundle in settings.php, for example:
+     * @code
+     * $settings['flat_deposit_fedora_ca_bundle'] = '/usr/local/share/ca-certificates/rootCA.pem';
+     * @endcode
+     */
+    public static function fedoraTlsOptions(): array
+    {
+        $options = [
+            CURLOPT_SSL_VERIFYPEER => TRUE,
+            CURLOPT_SSL_VERIFYHOST => 2,
+        ];
+        $bundle = Settings::get('flat_deposit_fedora_ca_bundle');
+        if (is_string($bundle) && $bundle !== '') {
+            $options[CURLOPT_CAINFO] = $bundle;
+        }
+        return $options;
     }
 }

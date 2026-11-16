@@ -43,7 +43,7 @@ class DashboardController extends ControllerBase {
   /**
    * Renders a reloadable dashboard inside the full collection-browser shell.
    */
-  public function dashboardPage(): array {
+  public function dashboardPage(): array|JsonResponse {
     if (\Drupal::moduleHandler()->moduleExists('flat_browser')) {
       $root_id = \Drupal::config('flat_browser.settings')->get('root_node') ?: 1;
       $root = $this->dashboardEntityTypeManager->getStorage('node')->load($root_id);
@@ -120,9 +120,24 @@ class DashboardController extends ControllerBase {
         ],
       ]
       : [];
-    $ajax_messages = $request->query->get('ajax_collection_browser')
-      ? ['#type' => 'status_messages']
-      : [];
+    $ajax_messages = [];
+    // BrowserController removes the AJAX query flag before building this
+    // pane. Use the request header too, and render messages synchronously so
+    // form errors and queue confirmations survive the JSON pane replacement.
+    if ($request->isXmlHttpRequest() || $request->query->get('ajax_collection_browser')) {
+      $messages = $this->messenger()->deleteAll();
+      if ($messages) {
+        $ajax_messages = [
+          '#theme' => 'status_messages',
+          '#message_list' => $messages,
+          '#status_headings' => [
+            'status' => $this->t('Status message'),
+            'error' => $this->t('Error message'),
+            'warning' => $this->t('Warning message'),
+          ],
+        ];
+      }
+    }
 
     return [
       '#type' => 'container',
@@ -257,9 +272,47 @@ class DashboardController extends ControllerBase {
       $statuses[(string) $bundle->id()] = $entry;
     }
 
-    return new JsonResponse(['statuses' => $statuses], 200, [
+    return new JsonResponse([
+      'statuses' => $statuses,
+      'archive_completions' => \Drupal\flat_deposit\Ingest\ArchiveCompletion::forCurrentUser(),
+    ], 200, [
       'Cache-Control' => 'no-store, no-cache, must-revalidate, max-age=0',
       'Pragma' => 'no-cache',
+    ]);
+  }
+
+  /**
+   * Reconciles pending archiving jobs and returns their durable receipts.
+   */
+  public function archiveEvents(): JsonResponse {
+    $storage = $this->dashboardEntityTypeManager->getStorage('flat_bundle');
+    $ids = $storage->getQuery()
+      ->condition('uid', $this->currentUser()->id())
+      ->condition('flat_bundle_status', [
+        FlatBundle::STATUS_ARCHIVING,
+        FlatBundle::STATUS_PROCESSING,
+      ], 'IN')
+      ->accessCheck(TRUE)
+      ->execute();
+    foreach ($storage->loadMultiple($ids) as $bundle) {
+      if ($bundle instanceof FlatBundleInterface) {
+        $this->bundleIngestProcessor->refreshStatus($bundle);
+      }
+    }
+    return new JsonResponse([
+      'archive_completions' => \Drupal\flat_deposit\Ingest\ArchiveCompletion::forCurrentUser(),
+    ], 200, [
+      'Cache-Control' => 'private, no-store, no-cache, must-revalidate, max-age=0',
+      'Pragma' => 'no-cache',
+    ]);
+  }
+
+  /** Records that the current user has seen one archive notification. */
+  public function acknowledgeArchive(): JsonResponse {
+    $id = (string) \Drupal::request()->request->get('id', '');
+    $acknowledged = \Drupal\flat_deposit\Ingest\ArchiveCompletion::acknowledgeForCurrentUser($id);
+    return new JsonResponse(['acknowledged' => $acknowledged], $acknowledged ? 200 : 404, [
+      'Cache-Control' => 'private, no-store',
     ]);
   }
 

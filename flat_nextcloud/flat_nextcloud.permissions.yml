@@ -1,4 +1,5 @@
 use nextcloud:
   title: 'Use FLAT Nextcloud'
 admin nextcloud:
+  restrict access: true
   title: 'Administer FLAT Nextcloud'

@@ -1,4 +1,4 @@
-(function (Drupal, once) {
+(function (Drupal, drupalSettings, once) {
   'use strict';
 
   var REFRESH_INTERVAL = 5000;
@@ -50,7 +50,9 @@
     scheduleHierarchyRefresh(
       response.nodeId || (Drupal.flatBrowser && Drupal.flatBrowser.currentNodeId) || 'root',
       response.expectedLabel || '',
-      response.redirectUrl || ''
+      response.redirectUrl || '',
+      response.parentId || null,
+      !!response.refreshBrowser
     );
   };
 
@@ -59,7 +61,8 @@
   // indexed the submitted label, then redraw the visible tree once.
   var hierarchyRefreshesInProgress = {};
 
-  function scheduleHierarchyRefresh(nodeId, expectedLabel, redirectUrl, knownParentId) {
+  function scheduleHierarchyRefresh(nodeId, expectedLabel, redirectUrl, knownParentId, refreshBrowser) {
+    if (drupalSettings.flatBrowserPush) return;
     var wrapper = document.querySelector('.collection-browser-wrapper');
     if (!Drupal.flatBrowser || typeof Drupal.flatBrowser.refreshHierarchy !== 'function') {
       return;
@@ -73,7 +76,7 @@
       }
       return;
     }
-    var refreshState = {redirectUrl: redirectUrl || ''};
+    var refreshState = {redirectUrl: redirectUrl || '', refreshBrowser: !!refreshBrowser};
     hierarchyRefreshesInProgress[refreshKey] = refreshState;
 
     var completed = false;
@@ -95,9 +98,20 @@
     function refreshVisibleTree() {
       return Drupal.flatBrowser.refreshHierarchy({
         refresh_hierarchy: true,
-        node_id: nodeId,
+        node_id: refreshState.refreshBrowser && parentId ? parentId : nodeId,
         force_nocache: true
       }, wrapper);
+    }
+
+    function refreshCollectionBrowser() {
+      if (!refreshState.refreshBrowser || !wrapper || !parentId
+        || !Drupal.flatBrowser || typeof Drupal.flatBrowser.ajaxLoad !== 'function') {
+        return;
+      }
+      Drupal.flatBrowser.ajaxLoad(
+        '/node-browser/ajax/' + encodeURIComponent(parentId) + '?ajax_collection_browser=1&t=' + Date.now(),
+        'browse', parentId, false, null, wrapper
+      );
     }
 
     function refreshCurrentBreadcrumb() {
@@ -145,6 +159,7 @@
     if (!expectedLabel) {
       window.setTimeout(function () {
         refreshVisibleTree();
+        refreshCollectionBrowser();
         redirectToNodeView();
         finish();
       }, 1000);
@@ -162,6 +177,7 @@
         indexedLabelIsReady().then(function (ready) {
           if (ready) {
             refreshVisibleTree();
+            refreshCollectionBrowser();
             refreshCurrentBreadcrumb();
             redirectToNodeView();
             finish();
@@ -235,6 +251,42 @@
   Drupal.behaviors.flatDepositBundleStatusRefresh = {
     attach: function (context) {
       once('flat-deposit-bundle-status-refresh', '[data-flat-deposit-bundle-refresh]', context).forEach(function (form) {
+        if (drupalSettings.flatBrowserPush) {
+          var dirty = false;
+          form.addEventListener('input', function () { dirty = true; });
+          var wake = function (event) {
+            if (!form.isConnected) {
+              window.removeEventListener('flatBrowserNotification', wake);
+              return;
+            }
+            var data = event.detail;
+            if (data.type !== 'bundle.status' || String(data.payload.bundle_id) !== form.getAttribute('data-flat-deposit-bundle-id')) return;
+            if (form.querySelector('[data-flat-bundle-update-button]')) return;
+            var button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'button';
+            button.setAttribute('data-flat-bundle-update-button', 'true');
+            button.textContent = Drupal.t('Bundle status changed — update status');
+            button.addEventListener('click', function () {
+              if (dirty && !window.confirm(Drupal.t('Update the status and discard unsaved changes in this form?'))) return;
+              var wrapper = form.closest('.collection-browser-wrapper');
+              var refreshUrl = form.getAttribute('data-flat-deposit-bundle-refresh-url');
+              if (wrapper && refreshUrl && Drupal.flatBrowser && typeof Drupal.flatBrowser.ajaxLoad === 'function') {
+                var url = new URL(refreshUrl, window.location.origin);
+                url.searchParams.set('cb_view', 'bundle');
+                url.searchParams.set('ajax_collection_browser', '1');
+                url.searchParams.set('t', Date.now());
+                Drupal.flatBrowser.ajaxCache = {};
+                Drupal.flatBrowser.ajaxLoad(url.toString(), 'browse', form.getAttribute('data-flat-deposit-bundle-parent-id'), false, 'bundle', wrapper);
+              }
+              else window.location.reload();
+            });
+            form.prepend(button);
+          };
+          window.addEventListener('flatBrowserNotification', wake);
+          return;
+        }
+
         var refreshInProgress = false;
         var timer = window.setInterval(function () {
           if (!form.isConnected) {
@@ -248,7 +300,6 @@
 
           var refreshUrl = form.getAttribute('data-flat-deposit-bundle-refresh-url');
           var parentId = form.getAttribute('data-flat-deposit-bundle-parent-id');
-          var dashboardUrl = form.getAttribute('data-flat-deposit-dashboard-url') || '/dashboard';
           var wrapper = form.closest('.collection-browser-wrapper');
 
           if (wrapper && refreshUrl && Drupal.flatBrowser && typeof Drupal.flatBrowser.ajaxLoad === 'function') {
@@ -263,23 +314,11 @@
               headers: {'X-Requested-With': 'XMLHttpRequest'}
             }).then(function (response) {
               if (response.status === 403 || response.status === 404) {
-                if (wrapper && Drupal.flatBrowser && typeof Drupal.flatBrowser.ajaxLoad === 'function') {
-                  window.clearInterval(timer);
-                  Drupal.flatBrowser.ajaxLoad(
-                    '/node-browser/ajax/' + encodeURIComponent(parentId) + '?cb_view=dashboard&ajax_collection_browser=1&deposit_archived=1',
-                    'browse',
-                    parentId,
-                    false,
-                    'dashboard',
-                    wrapper
-                  );
-                  window.history.replaceState({nodeId: parentId, cb_view: 'dashboard'}, '', dashboardUrl);
-                }
-                else {
-                  var archivedUrl = new URL(dashboardUrl, window.location.origin);
-                  archivedUrl.searchParams.set('deposit_archived', '1');
-                  window.location.assign(archivedUrl.toString());
-                }
+                // The staging form is gone or inaccessible. Its disappearance
+                // is not proof of a successful archive. Stay in the current
+                // view; the completion feed confirms success and refreshes
+                // the visible repository data when indexing catches up.
+                window.clearInterval(timer);
                 return null;
               }
               if (!response.ok) {
@@ -303,10 +342,17 @@
             });
           }
           else {
-            window.location.reload();
+            // Legacy standalone validation can still refresh in place.
+            // Archiving must leave the user's page and URL alone.
+            if (form.querySelector('.flat-deposit-bundle-status--validating')) {
+              window.location.reload();
+            }
+            else {
+              window.clearInterval(timer);
+            }
           }
         }, REFRESH_INTERVAL);
       });
     }
   };
-})(Drupal, once);
+})(Drupal, drupalSettings, once);

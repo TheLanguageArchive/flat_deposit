@@ -11,10 +11,16 @@ use Drupal\Core\Ajax\AjaxResponse;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Ajax\RedirectCommand;
+use Drupal\Core\Url;
 use Drupal\flat_deposit\Ajax\RefreshHierarchyCommand;
 use Drupal\flat_deposit\Cmdi\Creator\CmdiCreator;
 use Drupal\flat_deposit\Cmdi\Creator\CmdiCreatorException;
+use Drupal\flat_deposit\Cmdi\ParentCmdiDefaults;
 use Drupal\flat_deposit\Helper\FlatUtils;
+use Drupal\flat_deposit\Helper\StagingPath;
+use Drupal\flat_deposit\Helper\UnsafeStagingPathException;
+use Drupal\flat_deposit\Ingest\PendingIngest;
+use Drupal\flat_deposit\Ingest\PendingIngestConflictException;
 
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\HttpFoundation\Request;
@@ -61,6 +67,7 @@ class CollectionAddForm extends FormBase
 
 
     $raw_input = $form_state->getUserInput() ?: [];
+    $previous_profile = $form_state->get(['selected']);
 
     // Set selected profile as this is updated on every AJAX request
     if ($form_state->hasValue(['select_profile_name'])) {
@@ -78,6 +85,11 @@ class CollectionAddForm extends FormBase
     // unset saved 'ajax_select' value if the ajax_select-button is unselected, the saved value of this button is empty and no button has been clicked
     if (!$form_state->hasValue(['select_profile_name']) && empty($raw_input['select_profile_name']) && !empty($form_state->get(['selected'])) && null === $triggeringElement) {
       $form_state->set(['selected'], '');
+    }
+    if ($previous_profile !== $form_state->get(['selected'])) {
+      // Field IDs can be shared by different profiles. Repeat counts belong
+      // to the profile that was active when the user added those fields.
+      $form_state->set('pressedButtons', []);
     }
 
     // get all available form template files
@@ -129,7 +141,9 @@ class CollectionAddForm extends FormBase
       ],
     ];
 
-    if (!\Drupal::currentUser()->hasPermission('admin collection')) {
+    // Only archive managers may record a different owner (MdCreator and
+    // staging area); everyone else keeps their own account name.
+    if (!\Drupal::currentUser()->hasPermission('manage all flat deposit content')) {
       $form['owner']['#disabled'] = TRUE;
     }
 
@@ -173,15 +187,16 @@ class CollectionAddForm extends FormBase
       '#title' => t('Which access policy do you want to apply?'),
       '#type' => 'select',
       '#weight' => 20,
-      '#description' => t('Select which access policy should be applied as the default for bundles within this collection. "Public" materials can be accessed by anyone without having to log in. "Authenticated Users" means any user with a valid account for the archive. "Academic Users" are users that logs in with an academic account or whose academic status has been verified. "Private" means that the materials are only accessible to the depositor. Access policies can be refined later.'),
+      '#description' => t('By default this collection inherits its parent collection policy. Select another option to store a direct read policy. "Public" materials can be accessed by anyone without having to log in. "Authenticated Users" means any user with a valid account for the archive. "Academic Users" are users that log in with an academic account or whose academic status has been verified. "Private" means that the materials are only accessible to the depositor.'),
       '#required' => TRUE,
       '#options' => [
+        'inherited' => t('inherit from collection'),
         'public' => t('public'),
         'authenticated' => t('authenticated users'),
         'academic' => t('academic users'),
         'private' => t('private'),
       ],
-      '#default_value' => 'public',
+      '#default_value' => 'inherited',
     ];
 
     $form['visibility'] = [
@@ -194,7 +209,7 @@ class CollectionAddForm extends FormBase
         'show' => 'visible',
         'hide' => 'hidden',
       ],
-      '#default_value' => 'visible',
+      '#default_value' => 'show',
       '#states' => [
         'visible' => [
           ':input[name="select_policy"]' => [
@@ -299,24 +314,9 @@ class CollectionAddForm extends FormBase
     // var_dump($form_state->get(['selected']));
     if ($form_state->has(['selected']) && $form_state->get(['selected']) != 'Import' && $form_state->get(['selected']) != '') {
 
-      $inheritedData = NULL;
-      #$inherit = $form_state['values']['inherit_from_collection'];
-
-      /**
-       * @FIXME CMD datastream load need to be fixed when we introduce fedora into the flat_deposit upgrade
-       */
-      // Load inherited cmdi metadata from node
-      // $cmdiDs = islandora_datastream_load('CMD', $fedoraObject);
-      $cmdiDs = null;
-
-      if ($cmdiDs) {
-
-        \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'Helpers/CMDI/class.CmdiHandler');
-        $inheritedData = simplexml_load_string($cmdiDs->content, 'CmdiHandler');
-      }
-
-      // Load form builder app
       $templateName = $form_state->get(['selected']);
+      $parent = $fedoraObject instanceof \Drupal\node\NodeInterface ? $fedoraObject : NULL;
+      $inheritedData = ParentCmdiDefaults::load($parent, $templateName);
       $formBuilder = new \FormBuilder(NULL);
 
       // count button presses per field
@@ -385,7 +385,13 @@ class CollectionAddForm extends FormBase
     // config/install/flat_deposit.settings.yml and config/schema/flat_deposit.schema.yml.
     $allowed_collection_profiles = \Drupal::config('flat_deposit.settings')->get('flat_deposit_cmdi_profiles')['collection_profile_ids'];
     $allowed_collection_profile_ids = explode(',', $allowed_collection_profiles);
-    $export_dir = 'metadata://' . str_replace('@', '_at_', $owner) . "/.collection/";
+    try {
+      $export_dir = StagingPath::userMetadataArea((string) $owner, '.collection') . '/';
+    }
+    catch (UnsafeStagingPathException $exception) {
+      $form_state->setErrorByName('owner', t('Specified owner is unknown'));
+      return $form;
+    }
     $cmdiFile = $export_dir . '/' . $profile . '_' . uniqid() . '.cmdi';
     $form_state->setValue(['cmdiFile'], $cmdiFile);
 
@@ -495,16 +501,13 @@ class CollectionAddForm extends FormBase
         \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'Helpers/CMDI/class.CmdiHandler');
         \Drupal::moduleHandler()->loadInclude('flat_deposit', 'inc', 'Helpers/CMDI/FormBuilder/class.FormBuilder');
 
-        $file = file_save_upload('cmdi_file', array(
-          // Validate file extensions
-          'file_validate_extensions' => array('cmdi'),
-        ));
+        $file = CmdiUpload::save('cmdi_file');
         if (!$file) {
           // No file specified or has incorrect extension
           $form_state->setErrorByName('cmdi_file', t('No file was specified or it has an incorrect file extension (should be .cmdi)'));
           return $form;
         }
-        $cmdi = \CmdiHandler::simplexml_load_cmdi_file(\Drupal::service("file_system")->realpath($file->uri));
+        $cmdi = \CmdiHandler::simplexml_load_cmdi_file(\Drupal::service("file_system")->realpath($file->getFileUri()));
         // Valid xml?
         if (!$cmdi) {
           $form_state->setErrorByName('cmdi_file', t('Your uploaded CMDI file is not a valid XML file'));
@@ -600,17 +603,35 @@ class CollectionAddForm extends FormBase
     $options['content_type'] = 'flat_collection';
     $options['visibility'] = $form_state->getValue(['visibility']);
 
+    // Bundles below this collection use its name as a staging directory
+    // name, so it must be usable as one (see StagingPath).
+    if (!StagingPath::isSafeSegment((string) $title)) {
+      $form_state->setErrorByName('title', t('Collection names may not contain "/", "\\" or control characters, and may not be "." or "..".'));
+      return $form;
+    }
+
     // Run the actual deposit (freeze the SIP bag and hand it to the DoorKeeper).
     // Any failure along the way throws an IngestServiceException; surface it as
     // a form error so validation fails and submitForm's success message is not
-    // shown.
+    // shown. The request waits a bounded time; a slow ingest is reconciled in
+    // the background and reserves the name against duplicate retries.
     try {
       $ingest_client = new \IngestClient($sipType, $owner, $cmdiFile, $fid, $test, $namespace);
-      $fid = $ingest_client->requestSipIngest($options);
+      $result = PendingIngest::run($ingest_client, $options, PendingIngest::newCollectionScope((string) $fid, (string) $title), [
+        'uid' => (int) \Drupal::currentUser()->id(),
+        'label' => (string) $title,
+        'action' => 'Collection creation',
+      ]);
+    } catch (PendingIngestConflictException $exception) {
+      $form_state->setErrorByName('error', t('The collection could not be created: @message', ['@message' => $exception->getMessage()]));
+      return $form;
     } catch (\IngestServiceException $exception) {
       $form_state->setErrorByName('error', t('The collection could not be created: @message', ['@message' => $exception->getMessage()]));
       return $form;
     }
+    $fid = $result['fid'];
+    $form_state->set('flat_deposit_ingest_pending', $result['pending']);
+    $form_state->set('flat_deposit_collection_created_fid', !$result['pending'] ? (string) $fid : '');
 
     $form_state->setValue(['data', 'fid'], (string) $fid);
     $form_state->setValue(['data', 'label'], $title);
@@ -621,16 +642,22 @@ class CollectionAddForm extends FormBase
 
   public function submitForm(array &$form, FormStateInterface $form_state)
   {
-    //$target = 'islandora/object/' . $form_state->getValue(['data', 'fid']);
-
-    \Drupal::messenger()->addMessage(t('New collection item has been created'));
+    if ($form_state->get('flat_deposit_ingest_pending')) {
+      \Drupal::messenger()->addWarning(t('The archive is still processing the new collection. It will appear when processing has finished, and the result will be reported on your deposit dashboard. Do not submit it again.'));
+    }
+    else {
+      \Drupal::messenger()->addMessage(t('New collection item has been created'));
+      $fid = $form_state->get('flat_deposit_collection_created_fid');
+      if (is_string($fid) && $fid !== '') {
+        $form_state->setRedirect('flat_browser.repository', ['node' => $fid]);
+      }
+    }
 
     $response = new AjaxResponse();
     $node = \Drupal::routeMatch()->getParameter('node');
     if ($node) {
       $response->addCommand(new RefreshHierarchyCommand($node->id()));
     }
-    //$response->addCommand(new RedirectCommand($target));
 
     return $response;
   }
@@ -648,8 +675,13 @@ class CollectionAddForm extends FormBase
 
     $triggeringElement = $form_state->getTriggeringElement();
     if (($triggeringElement['#name'] ?? NULL) === 'submit' && !$form_state->hasAnyErrors()) {
-      $node = \Drupal::routeMatch()->getParameter('node');
       $response = new AjaxResponse();
+      $fid = $form_state->get('flat_deposit_collection_created_fid');
+      if (is_string($fid) && $fid !== '') {
+        $response->addCommand(new RedirectCommand(Url::fromRoute('flat_browser.repository', ['node' => $fid])->toString()));
+        return $response;
+      }
+      $node = \Drupal::routeMatch()->getParameter('node');
       if ($node) {
         $response->addCommand(new RefreshHierarchyCommand(
           $node->id(),

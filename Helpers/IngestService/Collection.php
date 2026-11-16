@@ -162,26 +162,18 @@ class Collection extends SIP
     }
 
     /**
-     * Generates an ACL only when the caller explicitly supplies one.
+     * Generates a direct flat_permissions policy only when explicitly asked.
      *
      * Collection metadata updates deliberately omit policy and visibility so
-     * the SIP contains no policy.n3 and DoorKeeper leaves the existing Fedora
-     * ACL untouched. DoorKeeper still needs an owner profile to create the
-     * update FOXML, so write its supported owner override alongside the CMDI.
-     * New collections supply a policy and retain normal policy generation.
+     * the SIP contains no access-policy.json and DoorKeeper leaves the existing
+     * Fedora policy resource untouched. DoorKeeper still needs an owner profile
+     * to create the update FOXML, so write its supported owner override beside
+     * the CMDI. New collections can either inherit or supply a direct policy.
      */
     function generatePolicy()
     {
         if (!array_key_exists('policy', $this->info)) {
-            $ownerFile = dirname($this->cmdiTarget) . '/owner.properties';
-            $owner = str_replace(
-                ["\\", "\r", "\n"],
-                ["\\\\", "\\r", "\\n"],
-                (string) $this->owner
-            );
-            if (file_put_contents($ownerFile, 'owner.user.name=' . $owner . PHP_EOL) === false) {
-                throw new \IngestServiceException('Unable to write the owner override for the collection update');
-            }
+            $this->writeOwnerOverride();
             $this->logging('No policy supplied; retaining the existing Fedora ACL');
             return TRUE;
         }

@@ -1,4 +1,5 @@
 use workspaces:
   title: 'Use FLAT Workspaces'
 admin workspaces:
+  restrict access: true
   title: 'Administer FLAT Workspaces'

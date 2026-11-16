@@ -1,6 +1,6 @@
 <?php
 
-use Drupal\Core\Form\FormStateInterface;
+use Drupal\flat_deposit\Form\CmdiPatternValidator;
 
 class FormField
 {
@@ -79,6 +79,7 @@ class FormField
         $this->setFieldRequired($formField);
         $this->setFieldDescription($formField);
         $this->setFieldDataAttributes($formField);
+        $this->setLanguageAutocomplete($formField);
         $this->setFieldValidation($formField);
         $this->formField = $formField;
     }
@@ -108,7 +109,7 @@ class FormField
 
         if (($this->formTemplateNode['inherited'] or $this->inheritAll) and $this->defaultValue) {
 
-            $formField['#default_value'] = $this->convertValue($this->defaultValue);
+            $formField['#default_value'] = $this->defaultValue;
         } else {
             // see if there's a default value in the template and use that
             if (isset($this->formTemplateNode->default)) {
@@ -247,6 +248,23 @@ class FormField
         }
     }
 
+    /** Connects a marked language name or code to Drupal autocomplete. */
+    private function setLanguageAutocomplete(array &$formField): void
+    {
+        $field = match ($formField['#attributes']['data-role'] ?? NULL) {
+            'flat-lang-autocomplete' => 'name',
+            'flat-lang-autocomplete-destination' => 'code',
+            default => NULL,
+        };
+        if ($field === NULL || $formField['#type'] !== 'textfield') {
+            return;
+        }
+
+        $formField['#autocomplete_route_name'] = 'flat_deposit.language_autocomplete';
+        $formField['#autocomplete_route_parameters'] = ['field' => $field];
+        $formField['#attached']['library'][] = 'flat_deposit/language_autocomplete';
+    }
+
     /**
      * Adds the schema-derived validator declared by a form-template field.
      */
@@ -260,53 +278,7 @@ class FormField
         $formField['#flat_cmdi_validation_message'] = isset($this->formTemplateNode->validation['message'])
             ? (string) $this->formTemplateNode->validation['message']
             : t('The value is not valid.');
-        $formField['#element_validate'][] = [self::class, 'validatePattern'];
-    }
-
-    /**
-     * Validates a form-template field against its XML Schema regular expression.
-     */
-    public static function validatePattern(array &$element, FormStateInterface $form_state, array &$complete_form)
-    {
-        $value = trim((string) $element['#value']);
-        if ($value === '') {
-            return;
-        }
-
-        $pattern = $element['#flat_cmdi_pattern'];
-        $regex = '~^(?:' . str_replace('~', '\\~', $pattern) . ')$~D';
-
-        if (preg_match($regex, $value) !== 1) {
-            $form_state->setError($element, $element['#flat_cmdi_validation_message']);
-        }
-    }
-
-    private function convertValue($value)
-    {
-
-        $type = (string)$this->formTemplateNode->type;
-
-        switch ($type) {
-            case 'date':
-                $converted_date = array();
-                $keys = ['year', 'month', 'day'];
-                $index = 0;
-                $tmp = explode('-', $value);
-
-                foreach ($tmp as $el) {
-
-                    $el = (int)$el; // get rid of 0 in front of months and days
-                    $converted_date[$keys[$index]] = (string)$el;
-                    $index++;
-                }
-                $convertedValue = $converted_date;
-                break;
-            default:
-                $convertedValue = $value;
-                break;
-        }
-
-        return $convertedValue;
+        $formField['#element_validate'][] = [CmdiPatternValidator::class, 'validatePattern'];
     }
 
     /**

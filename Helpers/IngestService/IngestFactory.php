@@ -39,6 +39,11 @@ class IngestFactory
             //throw new IngestServiceException('Debug');
             $this->processLog['generatePolicy'] = $this->factorySIP->generatePolicy();
             $this->processLog['createBag'] = $this->factorySIP->createBag();
+            // Lets the caller persist the SIP identity before submission, so
+            // a request that ends while DoorKeeper works can be reconciled.
+            if (isset($info['before_dispatch'])) {
+                $info['before_dispatch']((string) $this->factorySIP->getSipId());
+            }
             // Hand the frozen SIP bag to the DoorKeeper servlet (PUT + poll for
             // completion) so the object is actually created in Fedora and synced
             // to Drupal. SWORD is not used in this stack. finish() cleans up the
@@ -75,6 +80,7 @@ class IngestFactory
      */
     protected function DoSipDispatch($SIP, $info)
     {
+        $dispatch_started = FALSE;
         try {
             $this->factorySIP = $SIP;
             $this->processLog = [];
@@ -87,12 +93,14 @@ class IngestFactory
             $this->processLog['addResourcesToCmdi'] = $this->factorySIP->addResourcesToCmdi();
             $this->processLog['generatePolicy'] = $this->factorySIP->generatePolicy();
             $this->processLog['createBag'] = $this->factorySIP->createBag();
+            if (isset($info['before_dispatch'])) $info['before_dispatch']((string) $this->factorySIP->getSipId());
+            $dispatch_started = TRUE;
             $this->processLog['dispatchDoorkeeper'] = $this->factorySIP->dispatchDoorkeeper();
 
             return $this->factorySIP->getSipId();
         } catch (IngestServiceException $exception) {
             $this->factorySIP->logging('IngestServiceException for SIP ' . $SIP->getSipId() . ' : ' . $exception->getMessage());
-            $this->factorySIP->rollback($exception->getMessage());
+            if (!$dispatch_started) $this->factorySIP->rollback($exception->getMessage());
             throw $exception;
         }
     }

@@ -1,5 +1,5 @@
 flat-modal:
-  version: 1.30
+  version: 1.31
   css:
     theme:
       css/flat-modal.css: {}
@@ -10,8 +10,15 @@ flat-modal:
     - core/drupal
     - core/drupalSettings
 
+language_autocomplete:
+  js:
+    js/language-autocomplete.js: {}
+  dependencies:
+    - core/drupal.autocomplete
+    - core/once
+
 external_source_tree:
-  version: 1.0.3
+  version: 1.0.12
   css:
     component:
       css/external_source_tree.css: {}
@@ -22,7 +29,7 @@ external_source_tree:
     - core/once
 
 bundle_form_messages:
-  version: 1.0.0
+  version: 1.0.1
   js:
     js/bundle-form-messages.js: {}
   dependencies:
@@ -30,7 +37,7 @@ bundle_form_messages:
     - core/once
 
 buttons:
-  version: 1.0.53
+  version: 1.0.66
   css:
     component:
       css/buttons.css: {}
@@ -45,7 +52,7 @@ bundle_update_resources:
     - core/once
 
 dashboard:
-  version: 1.0.32
+  version: 1.0.46
   css:
     component:
       css/dashboard.css: {}
@@ -57,15 +64,16 @@ dashboard:
     - core/once
 
 dashboard_live_status:
-  version: 1.0.9
+  version: 1.0.11
   js:
     js/dashboard-live-status.js: {}
   dependencies:
+    - flat_deposit/archive_completion
     - core/drupal
     - core/once
 
 bundle_status_refresh:
-  version: 1.0.15
+  version: 1.0.17
   js:
     js/bundle-status-refresh.js: {}
   dependencies:

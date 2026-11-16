@@ -39,7 +39,7 @@ function flat_workspaces_flat_deposit_directory_options(AccountInterface $accoun
   }
   return [[
     'id' => 'local',
-    'label' => t('Workspaces'),
+    'label' => t('Workspace'),
     'options' => Workspaces::listWritableDirectories($account),
   ]];
 }
