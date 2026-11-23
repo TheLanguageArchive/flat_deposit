@@ -17,6 +17,7 @@ use Drupal\flat_deposit\Cmdi\Creator\CmdiCreator;
 use Drupal\flat_deposit\Cmdi\Creator\CmdiCreatorException;
 use Drupal\flat_deposit\Cmdi\ParentCmdiDefaults;
 use Drupal\flat_deposit\Helper\FlatUtils;
+use Drupal\flat_deposit\Service\OverarchingCollectionCreator;
 use Drupal\flat_deposit\Helper\StagingPath;
 use Drupal\flat_deposit\Helper\UnsafeStagingPathException;
 use Drupal\flat_deposit\Ingest\PendingIngest;
@@ -31,7 +32,7 @@ class CollectionAddForm extends FormBase
   /**
    * Constructs the collection metadata form.
    */
-  public function __construct(protected CmdiCreator $cmdiCreator)
+  public function __construct(protected CmdiCreator $cmdiCreator, protected OverarchingCollectionCreator $overarchingCreator)
   {
   }
 
@@ -40,7 +41,7 @@ class CollectionAddForm extends FormBase
    */
   public static function create(ContainerInterface $container): static
   {
-    return new static($container->get('flat_deposit.cmdi_creator'));
+    return new static($container->get('flat_deposit.cmdi_creator'), $container->get('flat_deposit.overarching_collection_creator'));
   }
 
   /**
@@ -98,6 +99,14 @@ class CollectionAddForm extends FormBase
 
     // Add option to import a external file
     $available_profiles['Import'] = 'I want to upload a CMDI metadata file';
+
+    // Archive managers may create an overarching collection (name and
+    // description, no CMDI), but only below a parent that has no CMDI either.
+    $allow_overarching = $fedoraObject instanceof \Drupal\node\NodeInterface
+      && $this->canCreateOverarching($fedoraObject);
+    if ($allow_overarching) {
+      $available_profiles['None'] = 'No metadata file: an overarching collection with just a name and a description';
+    }
 
     $form['#prefix'] = "<div id='flat_cmdi_form_wrapper'>";
     $form['#suffix'] = "</div>";
@@ -182,6 +191,23 @@ class CollectionAddForm extends FormBase
         ],
       ],
     ];
+
+    if ($allow_overarching) {
+      $only_none = [':input[name="select_profile_name"]' => ['value' => 'None']];
+      $form['simple_title'] = [
+        '#type' => 'textfield',
+        '#title' => t('Name'),
+        '#maxlength' => 255,
+        '#weight' => 32,
+        '#states' => ['visible' => $only_none, 'required' => $only_none],
+      ];
+      $form['simple_description'] = [
+        '#type' => 'textarea',
+        '#title' => t('Description'),
+        '#weight' => 33,
+        '#states' => ['visible' => $only_none],
+      ];
+    }
 
     $form['select_policy'] = [
       '#title' => t('Which access policy do you want to apply?'),
@@ -312,7 +338,7 @@ class CollectionAddForm extends FormBase
 
     // \Drupal::logger('flat_deposit')->notice('<pre><code>' . var_export($form_state->get(['selected']), true) . '</code></pre>');
     // var_dump($form_state->get(['selected']));
-    if ($form_state->has(['selected']) && $form_state->get(['selected']) != 'Import' && $form_state->get(['selected']) != '') {
+    if ($form_state->has(['selected']) && $form_state->get(['selected']) != 'Import' && $form_state->get(['selected']) != 'None' && $form_state->get(['selected']) != '') {
 
       $templateName = $form_state->get(['selected']);
       $parent = $fedoraObject instanceof \Drupal\node\NodeInterface ? $fedoraObject : NULL;
@@ -439,6 +465,51 @@ class CollectionAddForm extends FormBase
     $selected = $form_state->getValue(['select_profile_name']);
 
     switch (true) {
+      // An overarching collection: name and description, no CMDI. It is
+      // written directly to Fedora and Drupal rather than through DoorKeeper.
+      case $selected === 'None':
+        $parent = $parent_nid ? \Drupal\node\Entity\Node::load($parent_nid) : NULL;
+        if (!$parent || !$this->canCreateOverarching($parent)) {
+          $form_state->setErrorByName('select_profile_name', t('An overarching collection can only be created by an archive manager, below a collection that has no CMDI.'));
+          return $form;
+        }
+        $title = trim((string) $form_state->getValue('simple_title'));
+        if ($title === '') {
+          $form_state->setErrorByName('simple_title', t('Please enter a name for the collection'));
+          return $form;
+        }
+        if (!StagingPath::isSafeSegment($title)) {
+          $form_state->setErrorByName('simple_title', t('Collection names may not contain "/", "\\" or control characters, and may not be "." or "..".'));
+          return $form;
+        }
+        $siblings = FlatUtils::getChildrenTitles($parent_nid);
+        if ($siblings === false) {
+          $form_state->setErrorByName('simple_title', t('Unable to validate that collection name is unique at this location'));
+          return $form;
+        }
+        if (in_array(strtoupper($title), array_unique(array_map('strtoupper', $siblings)))) {
+          $form_state->setErrorByName('simple_title', t('Another collection or bundle with same name exists at this location. Please use a different name'));
+          return $form;
+        }
+        $owner_accounts = \Drupal::entityTypeManager()->getStorage('user')->loadByProperties(['name' => $owner]);
+        try {
+          $node = $this->overarchingCreator->create(
+            $parent,
+            $title,
+            (string) $form_state->getValue('simple_description'),
+            (int) reset($owner_accounts)->id(),
+          );
+        }
+        catch (\RuntimeException $exception) {
+          $form_state->setErrorByName('error', t('The collection could not be created: @message', ['@message' => $exception->getMessage()]));
+          return $form;
+        }
+        $form_state->set('flat_deposit_ingest_pending', FALSE);
+        $form_state->set('flat_deposit_collection_created_fid', (string) $node->id());
+        $form_state->setValue(['data', 'label'], $title);
+        $form_state->setValue(['data', 'owner'], $owner);
+        return $form;
+
         // For all not imported cases
       case $selected != 'Import':
         //*******************//
@@ -660,6 +731,24 @@ class CollectionAddForm extends FormBase
     }
 
     return $response;
+  }
+
+  /**
+   * Whether the current user may create an overarching collection below $parent.
+   *
+   * Only archive managers may, only below a Collection, and only when the
+   * parent has no CMDI itself.
+   */
+  protected function canCreateOverarching(\Drupal\node\NodeInterface $parent): bool
+  {
+    if (!\Drupal::currentUser()->hasPermission('manage all flat deposit content')) {
+      return FALSE;
+    }
+    if ($parent->bundle() !== 'islandora_object' || $parent->get('field_model')->isEmpty()
+      || $parent->get('field_model')->referencedEntities()[0]->getName() !== 'Collection') {
+      return FALSE;
+    }
+    return $this->overarchingCreator->parentHasCmd($parent) === FALSE;
   }
 
   public function selectProfileNameAjaxCallback(array &$form, FormStateInterface $form_state, Request $request)

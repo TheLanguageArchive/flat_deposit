@@ -38,3 +38,7 @@ services:
   flat_deposit.ingest_job_store:
     class: Drupal\Core\KeyValueStore\DatabaseStorage
     arguments: ['flat_deposit.ingest_jobs', '@serialization.phpserialize', '@database']
+
+  flat_deposit.overarching_collection_creator:
+    class: Drupal\flat_deposit\Service\OverarchingCollectionCreator
+    arguments: ['@jwt.authentication.jwt', '@entity_type.manager', '@account_switcher', '@config.factory', '@uuid', '@logger.channel.flat_deposit']
