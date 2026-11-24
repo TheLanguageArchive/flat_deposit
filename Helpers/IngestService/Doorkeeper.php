@@ -168,7 +168,7 @@ $config_general = \Drupal::config('flat_deposit.settings')->get('flat_deposit_ge
                 '@status' => $httpcode,
                 '@response' => $curl_error !== '' ? 'transport error: ' . $curl_error : mb_substr((string) $val, 0, 2000),
             ]);
-            throw new IngestServiceException('System: The archive service could not start processing this bundle. Please try again.');
+            throw new IngestServiceException('System: The archive service could not start processing this submission. Please try again.');
         } else {
             return TRUE;
         }
