@@ -25,7 +25,7 @@ class IngestFactory
      */
     protected function DoSipIngest($SIP, $info)
     {
-
+        $dispatch_started = FALSE;
         try {
             $this->factorySIP = $SIP;
             $this->processLog = [];
@@ -44,15 +44,14 @@ class IngestFactory
             if (isset($info['before_dispatch'])) {
                 $info['before_dispatch']((string) $this->factorySIP->getSipId());
             }
+            $dispatch_started = TRUE;
             // Hand the frozen SIP bag to the DoorKeeper servlet (PUT + poll for
             // completion) so the object is actually created in Fedora and synced
-            // to Drupal. SWORD is not used in this stack. finish() cleans up the
-            // frozen bag/zip once the ingest has succeeded.
+            // to Drupal.
             $this->processLog['doDoorkeeper'] = $this->factorySIP->doDoorkeeper();
-            // The ingest has succeeded at this point (getFid() below is valid).
-            // finish() only cleans up the frozen bag/zip, so a failure there
-            // (e.g. a filesystem permission on files the DoorKeeper wrote) must
-            // not turn a successful deposit into a reported failure.
+            // The ingest has succeeded at this point (getFid() below is valid),
+            // so a failure in finish() must not turn a successful deposit into
+            // a reported failure.
             try {
                 $this->processLog['finish'] = $this->factorySIP->finish();
             } catch (\Throwable $cleanup) {
@@ -62,7 +61,6 @@ class IngestFactory
             return $this->factorySIP->getFid();
         } catch (IngestServiceException $exception) {
             $this->factorySIP->logging('IngestServiceException for SIP ' . $SIP->getSipId() . ' : ' . $exception->getMessage());
-            //$this->factorySIP->checkSwordRejected();
             $this->factorySIP->rollback($exception->getMessage());
 
             // Re-throw so the caller can surface the failure. Previously this
@@ -72,7 +70,33 @@ class IngestFactory
             // "created". Any error anywhere in the flow above must reach the
             // user as an error.
             throw $exception;
+        } catch (\Throwable $exception) {
+            if ($dispatch_started) {
+                throw $exception;
+            }
+            throw $this->rollbackUnexpected($SIP, $exception);
         }
+    }
+
+    /**
+     * Rolls back a SIP after an unexpected error before submission.
+     *
+     * Drupal services throw their own exceptions (a failed file copy, a
+     * database error). Nothing reached DoorKeeper yet, so the SIP is rolled
+     * back like any ordinary failure and reported as an IngestServiceException
+     * with a generic message; the details go to the logs.
+     */
+    private function rollbackUnexpected($SIP, \Throwable $exception): \IngestServiceException
+    {
+        $detail = get_class($exception) . ': ' . $exception->getMessage();
+        $SIP->logging('Unexpected error for SIP ' . $SIP->getSipId() . ' : ' . $detail);
+        \Drupal::logger('flat_deposit')->error('Preparing SIP @sip failed: @detail', [
+            '@sip' => $SIP->getSipId(),
+            '@detail' => $detail,
+        ]);
+        $message = 'System: The submission could not be prepared. Please try again; if this persists, contact the archive staff.';
+        $SIP->rollback($message);
+        return new \IngestServiceException($message, 0, $exception);
     }
 
     /**
@@ -102,6 +126,11 @@ class IngestFactory
             $this->factorySIP->logging('IngestServiceException for SIP ' . $SIP->getSipId() . ' : ' . $exception->getMessage());
             if (!$dispatch_started) $this->factorySIP->rollback($exception->getMessage());
             throw $exception;
+        } catch (\Throwable $exception) {
+            if ($dispatch_started) {
+                throw $exception;
+            }
+            throw $this->rollbackUnexpected($SIP, $exception);
         }
     }
 

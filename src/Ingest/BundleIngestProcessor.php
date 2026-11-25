@@ -320,17 +320,6 @@ final class BundleIngestProcessor {
   }
 
   /**
-   * Validates or archives one bundle on behalf of the requesting user.
-   */
-  public function process(int $bundle_id, bool $validate_only, int $requester_uid): void {
-    [$client, $requester_name] = $this->buildClient($bundle_id, $validate_only, $requester_uid);
-    $client->requestSipIngest([
-      'loggedin_user' => $requester_name,
-      'nid' => $bundle_id,
-    ]);
-  }
-
-  /**
    * Prepares and immediately hands a bundle to DoorKeeper.
    */
   public function dispatch(int $bundle_id, bool $validate_only, int $requester_uid): string {
@@ -771,10 +760,9 @@ final class BundleIngestProcessor {
   }
 
   private function completeSuccess(FlatBundleInterface $bundle, bool $validate_only, string $fid, string $sip_id): bool {
-    if (!$validate_only) {
-      RemovalAccessManifest::activateVersionChoices($bundle);
-    }
-    $this->createReport($bundle, $validate_only, TRUE, [], $fid);
+    // DoorKeeper has finished, so the bundle's state is saved before the
+    // report: a failing report must not leave a completed run in the
+    // "finalizing" phase, which only an operator can clear.
     if ($validate_only) {
       $fingerprint = ValidatedSip::fingerprint($bundle, $sip_id);
       $bundle->set('flat_validated_sip_id', $fingerprint === NULL ? NULL : $sip_id);
@@ -785,9 +773,11 @@ final class BundleIngestProcessor {
         ]);
       }
       $bundle->setStatus(FlatBundle::STATUS_VALID)->save();
+      $this->createReportSafely($bundle, $validate_only, TRUE, [], $fid);
       return TRUE;
     }
 
+    RemovalAccessManifest::activateVersionChoices($bundle);
     $location = $bundle->getLocation();
     $directory = $location ? $this->fileSystem->realpath($location) : FALSE;
     if ($directory && is_dir($directory) && count(scandir($directory)) === 2) {
@@ -796,6 +786,8 @@ final class BundleIngestProcessor {
     $parent = $bundle->getParentNode();
     $bundle->setStatus(FlatBundle::STATUS_ARCHIVED)->save();
     ArchiveCompletion::record($bundle, $fid);
+    // The report reads the staging entity, so write it before the delete.
+    $this->createReportSafely($bundle, $validate_only, TRUE, [], $fid);
     $bundle->delete();
     if ($parent instanceof \Drupal\node\NodeInterface) {
       $this->queueAncestorReindex($parent);
@@ -860,8 +852,26 @@ final class BundleIngestProcessor {
         $bundle->set('flat_location', $location);
       }
     }
-    $this->createReport($bundle, $validate_only, FALSE, $messages, '', $sip_id);
     $bundle->setStatus($validate_only ? FlatBundle::STATUS_FAILED : FlatBundle::STATUS_ARCHIVE_FAILED)->save();
+    $this->createReportSafely($bundle, $validate_only, FALSE, $messages, '', $sip_id);
+  }
+
+  /**
+   * Writes the depositor's report; a failure is logged, not thrown.
+   *
+   * Called once the outcome is saved, so the report is the only thing lost.
+   */
+  private function createReportSafely(FlatBundleInterface $bundle, bool $validate_only, bool $succeeded, array $messages, string $fid = '', string $sip_id = ''): void {
+    try {
+      $this->createReport($bundle, $validate_only, $succeeded, $messages, $fid, $sip_id);
+    }
+    catch (\Throwable $e) {
+      $this->logger->error('Could not write the @action report for bundle @id: @error', [
+        '@action' => $validate_only ? 'validation' : 'archiving',
+        '@id' => $bundle->id(),
+        '@error' => $e->getMessage(),
+      ]);
+    }
   }
 
   private function createReport(FlatBundleInterface $bundle, bool $validate_only, bool $succeeded, array $messages, string $fid = '', string $sip_id = ''): void {
