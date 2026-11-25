@@ -327,12 +327,14 @@ class Bundle extends SIP
         #$this->removeSipZip();
         #$this->removeSwordBag();
 
-        $this->createReport(TRUE);
-
+        // The status change comes first: the bundle is already archived (or
+        // validated) at this point, and the callers treat a finished run as
+        // a success and drop any pending record. A failing report must
+        // therefore never leave the bundle in its in-progress status.
         if ($this->test) {
-
             $this->node->set('flat_bundle_status', 'valid');
             $this->node->save();
+            $this->createReportSafely();
         } else {
 
             \Drupal\flat_deposit\Ingest\RemovalAccessManifest::activateVersionChoices($this->node);
@@ -342,7 +344,7 @@ class Bundle extends SIP
             $dir = $location ? $file_system->realpath($location) : FALSE;
 
             if ($dir && is_readable($dir) && count(scandir($dir)) == 2) {
-                $file_system->unlink($dir);
+                $file_system->rmdir($dir);
             };
 
             // Mark the bundle archived before deleting it: the archived
@@ -351,12 +353,25 @@ class Bundle extends SIP
             $this->node->set('flat_bundle_status', FlatBundle::STATUS_ARCHIVED);
             $this->node->save();
             \Drupal\flat_deposit\Ingest\ArchiveCompletion::record($this->node, (string) $this->fid);
+            $this->createReportSafely();
             $this->node->delete();
         }
 
 
         $this->logging('Stop finish');
         return TRUE;
+    }
+
+    /**
+     * Creates the success report without letting a failure undo the outcome.
+     */
+    protected function createReportSafely()
+    {
+        try {
+            $this->createReport(TRUE);
+        } catch (\Throwable $e) {
+            $this->logging('createReport failed after a successful run: ' . $e->getMessage());
+        }
     }
 
     /**
