@@ -56,14 +56,12 @@ class CmdiHandler extends SimpleXMLElement
         $xsl = new DOMDocument;
         $xsl->load(CmdiHandler::CMDI_XSLTS . '/ApplyCmdiPrefix.xsl');
 
-
         $proc = new XSLTProcessor;
         $proc->importStyleSheet($xsl);
 
         $result = $proc->transformToXML($xml);
         return simplexml_load_string($result, 'CmdiHandler');
     }
-
 
     /**
      * Uses tuque to return cmdi datastream of a fedora object
@@ -89,8 +87,6 @@ class CmdiHandler extends SimpleXMLElement
         return simplexml_load_string($string, 'CmdiHandler');
     }
 
-
-
     /**
      * Function that allows including processing instructions into exportable xml object.
      * @param $name
@@ -112,8 +108,6 @@ class CmdiHandler extends SimpleXMLElement
         $pi = $dom_parent->createProcessingInstruction($name, $value);
         $dom_parent->insertBefore($pi, $first_element);
     }
-
-
 
     /**
      * Maps name on clarin id. In case of unspecified case, a get request is done to the clarin catalogue.
@@ -181,24 +175,6 @@ class CmdiHandler extends SimpleXMLElement
         return $name;
     }
 
-    /**
-     * Extracts CMDI profile name from datastream of fedora object
-     *
-     * @param $fid
-     * @return bool
-     *
-     */
-    public static function getCmdiProfileFromDatastream($fid)
-    {
-        $cmdi_str = CmdiHandler::getCmdiFromDatastream($fid);
-        $cmdi = CmdiHandler::loadCleanedCmdi($cmdi_str);
-        if (!$cmdi and isset($cmdi->Header->MdProfile)) {
-            return (string)$cmdi->Header->MdProfile;
-        }
-
-        return FALSE;
-    }
-
     // determine CMDI profile type as defined in general settings
 
     public function getCmdiProfileType()
@@ -229,7 +205,6 @@ class CmdiHandler extends SimpleXMLElement
             return FALSE;
         }
     }
-
 
     /**
      * Add Cmdi 'isPartOf' property to cmdi Resource.
@@ -291,7 +266,6 @@ class CmdiHandler extends SimpleXMLElement
         return TRUE;
     }
 
-
     /**
      * Checks MdSelfLink
      *
@@ -321,21 +295,6 @@ class CmdiHandler extends SimpleXMLElement
     }
 
     /**
-     * Sets MdSelfLink in CMDI header
-     *
-     * @param $fid String fedora id of MdSelfLink
-     *
-     * @param $handle String handle assigned to MdSelfLink
-     */
-    public function setMdSelfLink($fid, $handle)
-    {
-        $md = $this->xpath('cmd:Header/cmd:MdSelfLink')[0];
-        $md = $handle;
-        $md->addAttribute('lat:flatURI', $fid, 'http://lat.mpi.nl/');
-    }
-
-
-    /**
      * Removes MdSelfLink
      *
      */
@@ -352,39 +311,6 @@ class CmdiHandler extends SimpleXMLElement
 
         return TRUE;
     }
-
-    /**
-     * Removes localURI from ResourceProxies
-     *
-     */
-    public function striplocalURI()
-    {
-        // Remove localURI from ResourceProxy children
-        foreach ($this->Resources->ResourceProxyList->children() as $resource) {
-            $value = $resource->ResourceRef;
-
-            if (isset($value)) {
-                $attributes = $resource->ResourceRef->attributes('lat', TRUE);
-
-                if (isset($attributes->localURI)) {
-                    unset($attributes->localURI);
-                }
-            }
-        }
-        // Remove localURI from namespaced ResourceProxy children
-        foreach ($this->Resources->ResourceProxyList->children('cmd', TRUE) as $resource) {
-            $value = $resource->ResourceRef;
-
-            if (isset($value)) {
-                $attributes = $resource->ResourceRef->attributes('lat', TRUE);
-
-                if (isset($attributes->localURI)) {
-                    unset($attributes->localURI);
-                }
-            }
-        }
-    }
-
 
     /**
      * Adds resources to ResourceProxyList and Components section
@@ -444,54 +370,6 @@ class CmdiHandler extends SimpleXMLElement
     }
 
     /**
-     * Call to fits REST API allowing to determine the mime type of a specified file.
-     * Returns FALSE if file is not accessible, FITS service returns wrong response code or the format attribute within
-     * the xml file returned by fits service is not set.
-     *
-     * @param string $filename name of the file to be checked
-     *
-     * @return bool|string
-     *
-     */
-    public static function fits_mimetype_check($filename)
-    {
-
-        // @FIXME
-        // Could not extract the default value because it is either indeterminate, or
-        // not scalar. You'll need to provide a default value in
-        // config/install/flat_deposit.settings.yml and config/schema/flat_deposit.schema.yml.
-        $config = \Drupal::config('flat_deposit.settings')->get('flat_deposit_fits');
-        $url = $config['url'] . '/examine?file=';
-        $query = rawurlencode($filename);
-        $port = $config['port'];
-
-        $ch = curl_init();
-        curl_setopt_array($ch, array(
-            CURLOPT_URL => $url . $query,
-            CURLOPT_PORT => $port,
-            CURLOPT_RETURNTRANSFER => 1,
-            CURLOPT_CONNECTTIMEOUT => 5,
-            CURLOPT_TIMEOUT => 300,
-        ));
-
-        $result = curl_exec($ch);
-        $httpcode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
-
-        if ($httpcode < 200 or $httpcode >= 300) {
-            return FALSE;
-        }
-
-        $xml = simplexml_load_string($result);
-
-        if (!isset($xml->identification->identity['mimetype'])) {
-            return FALSE;
-        }
-
-        return (string)$xml->identification->identity['mimetype'];
-    }
-
-    /**
      * get mime-type of a file using the linux file command. Much quicker but less reliable than calling FITS,
      * however mime types are being re-evaluated using FITS in the doorkeeper anyway.
      *
@@ -506,7 +384,6 @@ class CmdiHandler extends SimpleXMLElement
         return $result;
     }
 
-
     function add_attribute_tree_to_xml($data, &$xml_data)
     {
         foreach ($data as $key => $value) {
@@ -518,7 +395,6 @@ class CmdiHandler extends SimpleXMLElement
             }
         }
     }
-
 
     /**
      * function definition to convert an array to xml. Don't use for attributes, use add_attribute_tree_to_xml instead
@@ -541,22 +417,6 @@ class CmdiHandler extends SimpleXMLElement
         }
     }
 
-    // function definition to convert array to xml
-    function array_to_xml_original($data, &$xml_data)
-    {
-        foreach ($data as $key => $value) {
-            if (is_array($value)) {
-                if (is_numeric($key)) {
-                    $key = 'item' . $key; //dealing with <0/>..<n/> issues
-                }
-                $subnode = $xml_data->addChild($key);
-                array_to_xml($value, $subnode);
-            } else {
-                $xml_data->addChild("$key", htmlspecialchars("$value"));
-            }
-        }
-    }
-
     function canBeValidated()
     {
 
@@ -572,12 +432,10 @@ class CmdiHandler extends SimpleXMLElement
         return TRUE;
     }
 
-
     public function stripResourceProxyAndResources()
     {
         // Strip ResourceProxy
         $proxies = $this->xpath('cmd:Resources/cmd:ResourceProxyList/cmd:ResourceProxy');
-
 
         foreach ($proxies as $proxy) {
             $rid = $proxy['id'];
@@ -589,7 +447,6 @@ class CmdiHandler extends SimpleXMLElement
             }
             unset($proxy[0]);
         }
-
 
         $profile = $this->getNameById();
         $xml = simplexml_load_file(CmdiHandler::FORM_TEMPLATES_PATH . "/$profile.xml");
@@ -611,7 +468,6 @@ class CmdiHandler extends SimpleXMLElement
         return TRUE;
     }
 
-
     /**
      * Removes specified resources
      *
@@ -632,7 +488,6 @@ class CmdiHandler extends SimpleXMLElement
             }
         }
     }
-
 
     /**
      * Adds new resources from the data directory to the cmdi object.
@@ -752,8 +607,6 @@ class CmdiHandler extends SimpleXMLElement
         return TRUE;
     }
 
-
-
     private function getTag($profile, $file_mime)
     {
 
@@ -769,7 +622,6 @@ class CmdiHandler extends SimpleXMLElement
 
     private function getResourceInComponentSection($cmdi, $profile, $resource_id)
     {
-
 
         $root = $cmdi->getNodeForAddingResources($cmdi);
 
@@ -915,7 +767,6 @@ class CmdiHandler extends SimpleXMLElement
         $resources = array();
         $proxies = $this->xpath('cmd:Resources/cmd:ResourceProxyList/cmd:ResourceProxy');
 
-
         foreach ($proxies as $proxy) {
             $attributes = $proxy->attributes();
             $id = (string)$attributes->id;
@@ -975,7 +826,6 @@ class CmdiHandler extends SimpleXMLElement
         }
         return $resources;
     }
-
 
     /**
      * Validate that all resources are accessible
@@ -1058,7 +908,6 @@ class CmdiHandler extends SimpleXMLElement
         }
         return TRUE;
     }
-
 
     private function getNodeForAddingResources($cmdi)
     {

@@ -54,7 +54,6 @@ class FormBuilder
     // Path containing xml form templates files for drupal form generation
     const FORM_TEMPLATES_PATH = __DIR__  . '/../FormTemplates/';
 
-
     /**
      * @var array A drupal form render array to be exported.
      */
@@ -103,20 +102,6 @@ class FormBuilder
         return array_combine($template_names, $template_descriptions);
     }
 
-    public static function checkTemplateItems($templateName)
-    {
-
-        $filename = self::FORM_TEMPLATES_PATH . $templateName . ".xml";
-
-        $xml = simplexml_load_file($filename);
-        $res = $xml->xpath('/profileToDrupal/items/item');
-        if (empty($res)) {
-            return "Chosen profile has no complete form template";
-        }
-
-        return TRUE;
-    }
-
     /**
      * Template2FormParser constructor.
      */
@@ -124,26 +109,6 @@ class FormBuilder
     {
         $this->node = $node;
     }
-
-    public static function getDataForTemplate($templateName)
-    {
-        $fName = self::FORM_TEMPLATES_PATH . $templateName . '.xml';
-        $template = simplexml_load_file($fName);
-
-        if (!$template) {
-            return false;
-        }
-
-        $data = [];
-
-        // loop through array to get core attributes of each element
-        foreach ($template->data->children() as $key => $value) {
-            $data[$key] = (string)$value;
-        }
-
-        return $data;
-    }
-
 
     /**
      * Builds the form based on a template file.
@@ -222,7 +187,6 @@ class FormBuilder
         return $this->form;
     }
 
-
     private function clearInheritedTitle(&$dataNode)
     {
         if ($this->node == null) {
@@ -240,7 +204,6 @@ class FormBuilder
             }
         }
     }
-
 
     /**
      * Creates nested form render arrays from form template.
@@ -280,8 +243,6 @@ class FormBuilder
 
         return true;
     }
-
-
 
     /**
      * Determines the position in cmdi to look for existing data
@@ -384,7 +345,6 @@ class FormBuilder
     }
 }
 
-
 /**
  * Ajax callback for the selected option fields.
  */
@@ -393,18 +353,3 @@ function select_profile_name_ajax_callback($form, &$form_state)
     return $form['template_container'];
 }
 
-/**
- * Ajax callback for click an add button
- */
-function add_multival_to_cmdi_form_ajax($form, $form_state)
-{
-    return $form['template_container'];
-}
-
-/**
- * Ajax callback for click an remove button
- */
-function remove_multival_from_cmdi_form_ajax($form, $form_state)
-{
-    return $form['template_container'];
-}

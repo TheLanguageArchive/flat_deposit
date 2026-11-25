@@ -281,10 +281,6 @@ class Workspaces {
     return TRUE;
   }
 
-  public static function isAccessibleDir(string $directory): bool {
-    return is_dir($directory) && is_readable($directory);
-  }
-
   public static function isAccessible(string $directory): bool {
     return is_readable($directory);
   }
@@ -309,14 +305,6 @@ class Workspaces {
     return basename($directory) !== '..';
   }
 
-  public static function isArchiveFolder(string $directory): bool {
-    if (!is_dir($directory)) {
-      return FALSE;
-    }
-    $archive_folder = \Drupal::config('flat_workspaces.settings')->get('archive_folder');
-    return basename($directory) === $archive_folder;
-  }
-
   public static function hasSubfolders(string $directory): bool {
     if (!is_dir($directory)) {
       return FALSE;
@@ -330,16 +318,8 @@ class Workspaces {
     return FALSE;
   }
 
-  public static function userHasReadPermissions(string $directory): bool {
-    return self::checkAcl($directory, 'read', TRUE);
-  }
-
   public static function webUserHasReadPermissions(string $directory): bool {
     return self::checkAcl($directory, 'read', FALSE);
-  }
-
-  public static function userHasWritePermissions(string $directory): bool {
-    return self::checkAcl($directory, 'write', TRUE);
   }
 
   public static function webUserHasWritePermissions(string $directory): bool {

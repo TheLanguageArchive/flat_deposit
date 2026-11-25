@@ -183,17 +183,7 @@ class Collection extends SIP
 
     function finish()
     {
-
-        $this->logging('Starting finish');
-        # Bag directory and zip retained for debugging.
-        #$this->removeFrozenZipDir();
-        #$this->removeSipZip();
-        #$this->removeSwordBag();
-        /*
-
-
-                */
-        $this->logging('Stop finish');
+        // The SIP bag is kept for debugging.
         return TRUE;
     }
 

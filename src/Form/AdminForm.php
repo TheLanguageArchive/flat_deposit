@@ -115,30 +115,6 @@ class AdminForm extends ConfigFormBase
 
     $service = $config->get('flat_deposit_ingest_service');
 
-    $form['ingest_service']['host_name'] = [
-      '#type' => 'textfield',
-      '#title' => t('Host name'),
-      '#description' => t('Host name or IP of the http/php server'),
-      '#default_value' => $service['host_name'],
-      '#required' => TRUE,
-    ];
-
-    $form['ingest_service']['host_scheme'] = [
-      '#type' => 'textfield',
-      '#title' => t('Host Scheme '),
-      '#description' => t('HTTP or HTTPS'),
-      '#default_value' => $service['host_scheme'],
-      '#required' => TRUE,
-    ];
-
-    $form['ingest_service']['java_home'] = [
-      '#type' => 'textfield',
-      '#title' => t('Java home'),
-      '#description' => t('Specific Java home path'),
-      '#default_value' => $service['java_home'],
-      '#required' => TRUE,
-    ];
-
     $form['ingest_service']['bag_exe'] = [
       '#type' => 'textfield',
       '#title' => t('Bagit executable'),
@@ -155,14 +131,6 @@ class AdminForm extends ConfigFormBase
       '#required' => FALSE,
     ];
 
-
-    $form['ingest_service']['log_all'] = [
-      '#type' => 'checkbox',
-      '#title' => t('Log all backend actions'),
-      '#description' => t('Should all backend service activities be logged?'),
-      '#default_value' => $service['log_all'],
-      '#required' => FALSE,
-    ];
     $form['ingest_service']['max_ingest_files'] = [
       '#type' => 'textfield',
       '#title' => t('Maximal number of files per bundle'),
@@ -184,68 +152,6 @@ class AdminForm extends ConfigFormBase
       '#description' => t('Validation parameter for bundles before ingest'),
       '#default_value' => $service['allowed_extensions'],
       '#required' => TRUE,
-    ];
-
-    // FITS
-    $form['fits'] = [
-      '#type' => 'fieldset',
-      '#title' => t('FITS'),
-      '#collapsible' => TRUE,
-      '#collapsed' => TRUE,
-      '#tree' => TRUE,
-    ];
-
-    $fits = $config->get('flat_deposit_fits');
-
-    $form['fits']['url'] = [
-      '#type' => 'textfield',
-      '#title' => t('URL of FITS service'),
-      '#default_value' => $fits['url'],
-      '#required' => TRUE,
-    ];
-
-    $form['fits']['port'] = [
-      '#type' => 'textfield',
-      '#title' => t('Port of FITS service'),
-      '#default_value' => $fits['port'],
-      '#required' => TRUE,
-    ];
-
-    // SWORD
-    $form['sword'] = [
-      '#type' => 'fieldset',
-      '#title' => t('Sword configuration'),
-      '#collapsible' => TRUE,
-      '#collapsed' => TRUE,
-      '#tree' => TRUE,
-    ];
-
-    $sword = $config->get('flat_deposit_sword');
-
-    $form['sword']['url'] = [
-      '#type' => 'textfield',
-      '#title' => t('URL of the easy-deposit service'),
-      '#default_value' => $sword['url'],
-      '#required' => TRUE,
-    ];
-
-    $form['sword']['port'] = [
-      '#type' => 'textfield',
-      '#title' => t('Port used by easy-deposit service'),
-      '#default_value' => $sword['port'],
-      '#required' => TRUE,
-    ];
-
-    $form['sword']['user'] = [
-      '#type' => 'textfield',
-      '#title' => t('User ID used to connect to easy-deposit service'),
-      '#default_value' => $sword['user'],
-      '#required' => TRUE,
-    ];
-
-    $form['sword']['password'] = [
-      '#type' => 'password',
-      '#title' => t('Password corresponding to this user'),
     ];
 
     // DOORKEEPER
@@ -274,150 +180,6 @@ class AdminForm extends ConfigFormBase
       '#required' => TRUE,
     ];
 
-    // FEDORA
-    $form['fedora'] = [
-      '#type' => 'fieldset',
-      '#title' => t('Fedora configuration'),
-      '#collapsible' => TRUE,
-      '#collapsed' => TRUE,
-      '#tree' => TRUE,
-    ];
-
-    $fedora = $config->get('flat_deposit_fedora');
-
-    $form['fedora']['host_name'] = [
-      '#type' => 'textfield',
-      '#title' => t('Host name of fedora commons server'),
-      '#default_value' => $fedora['host_name'],
-      '#required' => TRUE,
-    ];
-
-    $form['fedora']['host_ip'] = [
-      '#type' => 'textfield',
-      '#title' => t('IP address of fedora commons server'),
-      '#default_value' => $fedora['host_ip'],
-      '#required' => TRUE,
-    ];
-
-    $form['fedora']['port'] = [
-      '#type' => 'textfield',
-      '#title' => t('Port used by fedora commons server'),
-      '#default_value' => $fedora['port'],
-      '#required' => TRUE,
-    ];
-
-    $form['fedora']['scheme'] = [
-      '#type' => 'textfield',
-      '#title' => t('Scheme used by fedora commons server'),
-      '#descriptions' => t('http or https'),
-      '#default_value' => $fedora['scheme'],
-      '#required' => TRUE,
-    ];
-
-    $form['fedora']['user'] = [
-      '#type' => 'textfield',
-      '#title' => t('User ID used to connect to fedora commons server'),
-      '#default_value' => $fedora['user'],
-      '#required' => TRUE,
-    ];
-
-    $form['fedora']['password'] = [
-      '#type' => 'password',
-      '#title' => t('Password corresponding to this user'),
-    ];
-
-    $form['fedora']['context'] = [
-      '#type' => 'textfield',
-      '#title' => t('Context'),
-      '#description' => t('Variable specifying the context of the connection'),
-      '#default_value' => $fedora['context'],
-      '#required' => TRUE,
-    ];
-
-    // SOLR
-    $form['solr'] = [
-      '#type' => 'fieldset',
-      '#title' => t('solr configuration'),
-      '#collapsible' => TRUE,
-      '#collapsed' => TRUE,
-      '#tree' => TRUE,
-    ];
-
-    $solr = $config->get('flat_deposit_solr');
-
-    $form['solr']['host_name'] = [
-      '#type' => 'textfield',
-      '#title' => t('Host name of SOLR'),
-      '#default_value' => $solr['host_name'],
-      '#required' => TRUE,
-    ];
-
-    $form['solr']['port'] = [
-      '#type' => 'textfield',
-      '#title' => t('Port used by solr'),
-      '#default_value' => $solr['port'],
-      '#required' => TRUE,
-    ];
-
-    $form['solr']['schema'] = [
-      '#type' => 'textfield',
-      '#title' => t('scheme to connect to solr'),
-      '#descriptions' => t('http or https'),
-      '#default_value' => $solr['schema'],
-      '#required' => TRUE,
-    ];
-
-    $form['solr']['path'] = [
-      '#type' => 'textfield',
-      '#title' => t('Solr path'),
-      '#default_value' => $solr['path'],
-      '#required' => TRUE,
-    ];
-
-    $form['solr']['core'] = [
-      '#type' => 'textfield',
-      '#title' => t('Solr core'),
-      '#default_value' => $solr['core'],
-      '#required' => TRUE,
-    ];
-
-    // BUTTONS
-    $form['buttons']['restore'] = [
-      '#type' => 'submit',
-      '#value' => t('Reset to defaults'),
-      '#submit' => [
-        'flat_deposit_admin_form_reset_submit'
-      ],
-      '#limit_validation_errors' => [],
-    ];
-
-    $form['buttons']['import'] = [
-      '#type' => 'submit',
-      '#value' => t('Import settings'),
-      '#submit' => [
-        'flat_deposit_admin_form_import_submit'
-      ],
-      '#validate' => ['flat_deposit_admin_form_import_validate'],
-    ];
-
-    $form['buttons']['export'] = [
-      '#type' => 'submit',
-      '#value' => t('Export settings'),
-      '#submit' => [
-        'flat_deposit_admin_form_export_submit'
-      ],
-    ];
-
-    $form['file']['import'] = [
-      '#name' => 'File_selector',
-      '#type' => 'file',
-      '#title' => t('Choose a file'),
-      '#title_display' => 'invisible',
-      '#size' => 22,
-      '#theme_wrappers' => [],
-      '#weight' => 999,
-    ];
-
     return parent::buildForm($form, $form_state);
   }
 
@@ -427,15 +189,11 @@ class AdminForm extends ConfigFormBase
 
       ->set('flat_deposit_general', $form_state->getValue('general'))
       ->set('flat_deposit_cmdi_profiles', $form_state->getValue('cmdi_profiles'))
-      ->set('flat_deposit_fits', $form_state->getValue('fits'))
       ->set('flat_deposit_ingest_service', $form_state->getValue('ingest_service'))
-      ->set('flat_deposit_sword', $form_state->getValue('sword'))
       ->set('flat_deposit_doorkeeper', array_intersect_key(
         (array) $form_state->getValue('doorkeeper'),
         array_flip(['url', 'port']),
       ))
-      ->set('flat_deposit_fedora', $form_state->getValue('fedora'))
-      ->set('flat_deposit_solr', $form_state->getValue('solr'))
       ->save();
 
     parent::submitForm($form, $form_state);

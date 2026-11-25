@@ -362,15 +362,6 @@ final class BundlesBatchActionsForm extends FormBase {
   }
 
   /**
-   * Replaces the whole dashboard so status polling and messages reattach.
-   */
-  public function refreshDashboardAjax(array &$form, FormStateInterface $form_state): array {
-    return \Drupal::service('class_resolver')
-      ->getInstanceFromDefinition(DashboardController::class)
-      ->dashboard();
-  }
-
-  /**
    * Returns a user-facing workflow status label.
    */
   protected function statusLabel(?string $status): string {

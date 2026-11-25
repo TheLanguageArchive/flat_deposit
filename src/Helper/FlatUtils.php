@@ -144,21 +144,6 @@ class FlatUtils
     }
 
     /**
-     * Returns the parent's current handle. Convenience wrapper for callers
-     * building an IsPartOf reference on a child SIP.
-     *
-     * @return string|false
-     */
-    public static function getParentHandle($nid)
-    {
-        $parent_nid = self::getParentNid($nid);
-        if ($parent_nid === false) {
-            return false;
-        }
-        return self::getHandle($parent_nid);
-    }
-
-    /**
      * Reverse lookup: given a Fedora identifier string (as stored in
      * field_fid), return the owning Drupal node id.
      *

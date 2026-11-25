@@ -152,7 +152,6 @@ class CmdiPresetSaver
     public function save()
     {
 
-
         if (false === $this->isSubmitted()) {
             return false;
         }
@@ -198,13 +197,3 @@ function drupal_array_unset_recursive($haystack, $unsetKey)
     return $haystack;
 }
 
-function generate_pressed_buttons_state($input, &$form_state)
-{
-
-    $pressed = [];
-    foreach ($input as $key => $val) {
-        if (is_array($val)) {
-            $pressed[$key]['base'] = count($val);
-        }
-    }
-}

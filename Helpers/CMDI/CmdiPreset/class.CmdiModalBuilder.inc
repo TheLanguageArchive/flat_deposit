@@ -34,7 +34,6 @@ class CmdiModalBuilder
       // @see https://www.drupal.org/node/2408597
       // drupal_add_css($module_path . '/css/flat-modal.css');
 
-
       // adding templates
       // @FIXME
       // The Assets API has totally changed. CSS, JavaScript, and libraries are now
@@ -212,26 +211,4 @@ class CmdiModalBuilder
 
     }
 
-    public static function successDelete()
-    {
-      return [
-        '#theme' => 'flat_modal_success',
-        '#title' => 'Success',
-        '#description' => 'Your preset was successfully deleted.',
-      ];
-      // @FIXME
-// theme() has been renamed to _theme() and should NEVER be called directly.
-// Calling _theme() directly can alter the expected output and potentially
-// introduce security issues (see https://www.drupal.org/node/2195739). You
-// should use renderable arrays instead.
-//
-//
-// @see https://www.drupal.org/node/2195739
-// return theme('flat_modal_success', [
-//
-//         'title' => 'Success',
-//         'description' => 'Your preset was successfully deleted.',
-//       ]);
-
-    }
 }

@@ -115,10 +115,6 @@ class AclHandler {
     return $this->info;
   }
 
-  public function getHeader(): array {
-    return $this->header;
-  }
-
   private function addPermissionsToInfo(string $class, ?string $id, string $permissions): void {
     if ($permissions[0] === 'r') {
       $this->addToInfo('read', $class, $id);

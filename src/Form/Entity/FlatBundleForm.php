@@ -494,34 +494,6 @@ class FlatBundleForm extends ContentEntityForm {
   }
 
   /**
-   * Keeps only directories the flat ingest workflow can accept.
-   *
-   * The custom tree will still render parent branches when a valid child
-   * directory remains, but those parent branches are no longer selectable.
-   */
-  protected function filterSelectableDirectoryOptions(array $options): array {
-    $file_system = \Drupal::service('file_system');
-    foreach ($options as $uri => $label) {
-      $realpath = $file_system->realpath($uri);
-      if (!$realpath || !is_dir($realpath)) {
-        unset($options[$uri]);
-        continue;
-      }
-
-      foreach (new \DirectoryIterator($realpath) as $item) {
-        if ($item->isDot() || $item->isLink()) {
-          continue;
-        }
-        if ($item->isDir()) {
-          unset($options[$uri]);
-          break;
-        }
-      }
-    }
-    return $options;
-  }
-
-  /**
    * Returns external:// upload directories available to the current user.
    *
    * Invoked from flat_deposit_flat_deposit_directory_options() as the module's

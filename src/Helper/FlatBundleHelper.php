@@ -152,19 +152,6 @@ class FlatBundleHelper
         }
     }
 
-    public static function recursiveRmDir($dir)
-    {
-        $fileSystem = \Drupal::service("file_system");
-        $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS), \RecursiveIteratorIterator::CHILD_FIRST);
-        foreach ($iterator as $filename => $fileInfo) {
-            if ($fileInfo->isDir()) {
-                $fileSystem->rmdir($filename);
-            } else {
-                $fileSystem->unlink($filename);
-            }
-        }
-    }
-
     public static function validate_node($node)
     {
         if ($node->getEntityTypeId() != 'flat_bundle') {

@@ -308,68 +308,6 @@ abstract class SIP
         return TRUE;
     }
 
-    /** Build the upload archive only for the legacy SWORD transport. */
-    protected function createSipZip()
-    {
-        $env_path = 'PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin ';
-        $script = \Drupal::service('extension.list.module')->getPath('flat_deposit') . '/Helpers/scripts/zip_sip.sh';
-        $command = $env_path . escapeshellarg($script) . ' ' . escapeshellarg($this->frozenSipDir)
-            . ' ' . escapeshellarg($this->sipId) . ' 2>&1';
-        exec($command, $output_prep, $return);
-
-        if ($return) {
-            $this->logging("createSipZip: '$command' failed (exit $return): " . implode("\n", $output_prep));
-            $message = 'Error creating zip file;';
-            throw new \IngestServiceException($message);
-        }
-
-        return TRUE;
-    }
-
-    function doSword()
-    {
-        $this->logging('Starting doSword');
-        $this->createSipZip();
-        $zipName = $this->sipId . '.zip';
-        $path = dirname($this->frozenSipDir);
-
-        $sipId = $this->sipId;
-
-        \Drupal::moduleHandler()->loadInclude('flat_deposit', 'php', '/Helpers/IngestService/Sword');
-
-        $sword = new \Sword();
-        $upload = $sword->postSip($path, $zipName, $sipId);
-        $check = $sword->checkStatus($sipId);
-
-        if (!$upload or !$check) {
-            $message = 'Error Doing sword';
-            throw new \IngestServiceException($message);
-        } else {
-            $this->logging('Finishing doSword');
-            return TRUE;
-        }
-    }
-
-    function checkSwordRejected()
-    {
-        $this->logging('Waiting until Sword status is REJECTED');
-
-        $sipId = $this->sipId;
-
-        \Drupal::moduleHandler()->loadInclude('flat_deposit', 'php', '/Helpers/IngestService/Sword');
-
-        $sword = new \Sword();
-        $check = $sword->swordRejected($sipId);
-
-        if (!$check) {
-            $message = 'Error Checking Sword REJECTED status, max time exceeded';
-            throw new \IngestServiceException($message);
-        } else {
-            $this->logging('Sword status is REJECTED');
-            return true;
-        }
-    }
-
     function doDoorkeeper()
     {
         $this->logging('Starting doDoorkeeper');
@@ -429,59 +367,13 @@ abstract class SIP
     {
         $this->logging('Starting rollback');
 
-        if (file_exists($this->frozenSipDir)) {
-            #   $this->removeFrozenZipDir();
-        }
-
-        if (file_exists(dirname($this->frozenSipDir) . '/' . $this->sipId . '.zip')) {
-            #    $this->removeFrozenZipDir();
-        }
-        /*if ($processes['doSword']){
-            $this->removeSwordBag();
-        }
-        */
-
-        if ($this->fid) {
-            #$this->removeIngestedObject();
-        }
-
+        // The SIP bag is kept for debugging; DoorKeeper rolls back its own
+        // changes before reporting a failure.
         $this->customRollback($message);
 
         $this->logging('Finishing rollback');
 
         return TRUE;
-    }
-
-
-    protected function removeFrozenZipDir()
-    {
-        // remove directory with SIP data
-        $sip_dir = $this->frozenSipDir;
-
-        if (file_exists($sip_dir)) {
-
-            \Drupal\flat_deposit\Helper\FlatBundleHelper::recursiveRmDir($sip_dir);
-            \Drupal::service("file_system")->rmdir($sip_dir);
-        }
-    }
-
-    protected function removeSipZip()
-    {
-        // remove zipped SIP directory
-        \Drupal::service("file_system")->unlink(dirname($this->frozenSipDir) . '/' . $this->sipId . '.zip');
-    }
-
-
-    protected function removeSwordBag()
-    {
-        // @FIXME
-        // Could not extract the default value because it is either indeterminate, or
-        // not scalar. You'll need to provide a default value in
-        // config/install/flat_deposit.settings.yml and config/schema/flat_deposit.schema.yml.
-        $basePath = \Drupal\flat_deposit\Helper\IngestPath::directory('bags');
-        $bagDir = $basePath . '/' . $this->sipId;
-        \Drupal\flat_deposit\Helper\FlatBundleHelper::recursiveRmDir($bagDir);
-        \Drupal::service("file_system")->rmdir($bagDir);
     }
 
 

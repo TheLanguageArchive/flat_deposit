@@ -19,7 +19,6 @@ class FileExtensionConstraintValidator extends BaseFileConstraintValidator {
    */
   public function validate(mixed $value, Constraint $constraint) {
 
-    \Drupal::logger('flat_deposit')->notice('Custom file extension validator triggered.');
 
     $file = $this->assertValueIsFile($value);
 
