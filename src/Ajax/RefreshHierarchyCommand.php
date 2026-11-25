@@ -15,6 +15,7 @@ final class RefreshHierarchyCommand implements CommandInterface {
     private readonly ?string $redirectUrl = NULL,
     private readonly int|string|null $parentId = NULL,
     private readonly bool $refreshBrowser = FALSE,
+    private readonly ?string $openUrl = NULL,
   ) {}
 
   /**
@@ -29,6 +30,7 @@ final class RefreshHierarchyCommand implements CommandInterface {
       'redirectUrl' => $this->redirectUrl,
       'parentId' => $this->parentId,
       'refreshBrowser' => $this->refreshBrowser,
+      'openUrl' => $this->openUrl,
     ];
   }
 

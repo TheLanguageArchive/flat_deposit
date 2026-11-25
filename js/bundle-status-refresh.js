@@ -52,7 +52,8 @@
       response.expectedLabel || '',
       response.redirectUrl || '',
       response.parentId || null,
-      !!response.refreshBrowser
+      !!response.refreshBrowser,
+      response.openUrl || ''
     );
   };
 
@@ -61,7 +62,7 @@
   // indexed the submitted label, then redraw the visible tree once.
   var hierarchyRefreshesInProgress = {};
 
-  function scheduleHierarchyRefresh(nodeId, expectedLabel, redirectUrl, knownParentId, refreshBrowser) {
+  function scheduleHierarchyRefresh(nodeId, expectedLabel, redirectUrl, knownParentId, refreshBrowser, openUrl) {
     if (drupalSettings.flatBrowserPush) return;
     var wrapper = document.querySelector('.collection-browser-wrapper');
     if (!Drupal.flatBrowser || typeof Drupal.flatBrowser.refreshHierarchy !== 'function') {
@@ -76,7 +77,7 @@
       }
       return;
     }
-    var refreshState = {redirectUrl: redirectUrl || '', refreshBrowser: !!refreshBrowser};
+    var refreshState = {redirectUrl: redirectUrl || '', refreshBrowser: !!refreshBrowser, openUrl: openUrl || ''};
     hierarchyRefreshesInProgress[refreshKey] = refreshState;
 
     var completed = false;
@@ -98,7 +99,7 @@
     function refreshVisibleTree() {
       return Drupal.flatBrowser.refreshHierarchy({
         refresh_hierarchy: true,
-        node_id: refreshState.refreshBrowser && parentId ? parentId : nodeId,
+        node_id: refreshState.refreshBrowser && parentId && !refreshState.openUrl ? parentId : nodeId,
         force_nocache: true
       }, wrapper);
     }
@@ -106,6 +107,25 @@
     function refreshCollectionBrowser() {
       if (!refreshState.refreshBrowser || !wrapper || !parentId
         || !Drupal.flatBrowser || typeof Drupal.flatBrowser.ajaxLoad !== 'function') {
+        return;
+      }
+      if (refreshState.openUrl) {
+        // Show the object that was just created. The status message of the
+        // submit sits in the message slot, which a navigation empties, so put
+        // it back once the new view has rendered.
+        var slot = wrapper.querySelector('.collection-browser-messages');
+        var message = slot ? slot.innerHTML : '';
+        Drupal.flatBrowser.ajaxLoad(
+          '/node-browser/ajax/' + encodeURIComponent(nodeId) + '?ajax_collection_browser=1&t=' + Date.now(),
+          'browse', nodeId, false, null, wrapper, 'collection',
+          function () {
+            var newSlot = wrapper.querySelector('.collection-browser-messages');
+            if (newSlot && message && !newSlot.innerHTML.trim()) {
+              newSlot.innerHTML = message;
+            }
+          }
+        );
+        window.history.pushState({nodeId: nodeId}, '', refreshState.openUrl);
         return;
       }
       Drupal.flatBrowser.ajaxLoad(
