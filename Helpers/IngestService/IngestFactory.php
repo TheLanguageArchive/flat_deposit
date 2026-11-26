@@ -59,6 +59,9 @@ class IngestFactory
             }
 
             return $this->factorySIP->getFid();
+        } catch (IngestPendingException $exception) {
+            // DoorKeeper may still be using the submitted SIP.
+            throw $exception;
         } catch (IngestServiceException $exception) {
             $this->factorySIP->logging('IngestServiceException for SIP ' . $SIP->getSipId() . ' : ' . $exception->getMessage());
             $this->factorySIP->rollback($exception->getMessage());

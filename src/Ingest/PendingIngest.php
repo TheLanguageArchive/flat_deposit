@@ -37,12 +37,12 @@ final class PendingIngest {
   public const PREPARING_TTL = 900;
 
   /**
-   * Consecutive failed status checks before a pending SIP is given up.
+   * Consecutive failed status checks before an unknown result is reported.
    */
   public const STATUS_FAILURE_LIMIT = 5;
 
   /**
-   * Seconds a run of failed status checks may last before giving up.
+   * Seconds a run of failed status checks may last before reporting an unknown result.
    */
   public const STATUS_FAILURE_WINDOW = 1800;
 
@@ -104,7 +104,7 @@ final class PendingIngest {
     $store = self::store();
     $key = self::key($scope);
     $lock = \Drupal::lock();
-    if (!$lock->acquire($key, 60.0)) {
+    if (!$lock->acquire($key, self::PREPARING_TTL + self::WAIT_SECONDS + 60)) {
       throw new PendingIngestConflictException('This request is already being submitted.');
     }
     try {
@@ -113,7 +113,7 @@ final class PendingIngest {
         $outcome = self::reconcileRecord($key, $existing);
         // An abandoned record never reached DoorKeeper: nothing to duplicate.
         if ($outcome !== 'abandoned') {
-          throw new PendingIngestConflictException($outcome === 'pending'
+          throw new PendingIngestConflictException(in_array($outcome, ['pending', 'unknown'], TRUE)
             ? 'An earlier submission of this request is still being processed by the archive. Wait for its report on your dashboard before trying again.'
             : 'An earlier submission of this request has just finished. Check the report on your dashboard before trying again.');
         }
@@ -128,11 +128,15 @@ final class PendingIngest {
         'started' => time(),
       ];
       $store->set($key, $record);
+      return self::submitReserved($client, $options, $store, $key, $record);
     }
     finally {
       $lock->release($key);
     }
+  }
 
+  /** Keeps the reservation locked through submission and its synchronous result. */
+  private static function submitReserved(object $client, array $options, object $store, string $key, array $record): array {
     $options['max_wait'] = self::WAIT_SECONDS;
     $options['before_dispatch'] = static function (string $sip_id) use ($store, $key, $record): void {
       $record['sip_id'] = $sip_id;
@@ -146,10 +150,10 @@ final class PendingIngest {
     }
     catch (\IngestPendingException $e) {
       // Keep the record: DoorKeeper may still create the object.
-      \Drupal::logger('flat_deposit')->notice('@action of @label is still running after @seconds s; it will be reconciled in the background.', [
+      \Drupal::logger('flat_deposit')->notice('@action of @label has an unconfirmed result and will be reconciled in the background: @reason', [
         '@action' => $record['action'],
         '@label' => $record['label'],
-        '@seconds' => self::WAIT_SECONDS,
+        '@reason' => $e->getMessage(),
       ]);
       return ['pending' => TRUE, 'fid' => ''];
     }
@@ -250,36 +254,26 @@ final class PendingIngest {
       }
       return 'pending';
     }
-    if ($code !== 200) {
+    $xml = $code === 200 ? @simplexml_load_string((string) ($response['body'] ?? '')) : FALSE;
+    $status = $xml !== FALSE ? (string) $xml['status'] : '';
+    if (!in_array($status, ['succeeded', 'failed'], TRUE)) {
       $record['status_failures'] = (int) ($record['status_failures'] ?? 0) + 1;
-      $record['status_failure_since'] = (int) ($record['status_failure_since'] ?? $now);
-      if ($record['status_failures'] < self::STATUS_FAILURE_LIMIT
-        || $now - $record['status_failure_since'] < self::STATUS_FAILURE_WINDOW) {
-        $store->set($key, $record);
-        return 'pending';
+      $record['status_failure_since'] ??= $now;
+      $overdue = $record['status_failures'] >= self::STATUS_FAILURE_LIMIT
+        && $now - $record['status_failure_since'] >= self::STATUS_FAILURE_WINDOW;
+      if ($overdue && empty($record['unknown_reported'])) {
+        self::report($record, NULL, ['System: The archive service could not report the result. Contact the archive staff.']);
+        $record['unknown_reported'] = TRUE;
       }
-      $store->delete($key);
-      \Drupal::logger('flat_deposit')->error('Gave up reconciling @action of @label (SIP @sip): last HTTP @code.', [
-        '@action' => $record['action'] ?? '',
-        '@label' => $record['label'] ?? '',
-        '@sip' => $sip_id,
-        '@code' => $code,
-      ]);
-      self::report($record, NULL, ['System: The archive service could not report the result. Contact the archive staff before submitting this again.']);
-      return 'unknown';
+      // An outage, including a proxy 404, cannot prove the SIP was rejected.
+      $store->set($key, $record);
+      return $overdue ? 'unknown' : 'pending';
     }
 
-    $xml = @simplexml_load_string((string) ($response['body'] ?? ''));
     $store->delete($key);
-    if ($xml && (string) $xml['status'] === 'succeeded') {
-      self::report($record, TRUE, []);
-      return 'succeeded';
-    }
-    $messages = $xml
-      ? \Doorkeeper::userMessagesFromXml($xml, $sip_id)
-      : ['System: The archive service returned an unreadable response. Contact the archive staff before submitting this again.'];
-    self::report($record, $xml ? FALSE : NULL, $messages);
-    return $xml ? 'failed' : 'unknown';
+    $succeeded = $status === 'succeeded';
+    self::report($record, $succeeded, $succeeded ? [] : \Doorkeeper::userMessagesFromXml($xml, $sip_id));
+    return $status;
   }
 
   /**

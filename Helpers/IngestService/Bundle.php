@@ -152,7 +152,7 @@ class Bundle extends SIP
             $this->node->save();
         }
 
-        if (!is_null($this->node->get('flat_cmdi_file')->value)) {
+        if ($this->node->get('flat_cmdi_file')->target_id) {
 
             $move = FlatBundleHelper::moveBundleData($this->node, 'metadata', 'freeze');
 
@@ -405,15 +405,9 @@ class Bundle extends SIP
         // be retried without running validation again. DoorKeeper rolls any
         // resource it moved back into the frozen directory before returning.
         if ($this->test) {
-            $data_location = FlatBundleHelper::moveBundleData($this->node, 'data', 'unfreeze');
-            FlatBundleHelper::moveBundleData($this->node, 'metadata', 'unfreeze');
-            if ($data_location) {
-                $this->node->set('flat_location', $data_location);
-            }
+            FlatBundleHelper::restoreValidationInputs($this->node);
         }
 
-        // inform the depositor of the failure
-        $this->createReport(FALSE, $message);
 
         // Preserve which workflow step failed. A bundle whose validation
         // succeeded remains eligible for a direct archive retry when a later
@@ -424,6 +418,14 @@ class Bundle extends SIP
         $this->node->set('flat_bundle_status', $failure_status);
         $this->node->save();
 
+        try {
+            $this->createReport(FALSE, $message);
+        } catch (\Throwable $e) {
+            \Drupal::logger('flat_deposit')->error('Could not write the rollback report for bundle @id: @error', [
+                '@id' => $this->node->id(),
+                '@error' => $e->getMessage(),
+            ]);
+        }
         $this->logging('Finishing customRollback');
         return;
     }

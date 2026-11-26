@@ -90,6 +90,30 @@ class FlatBundleHelper
             && !$node->get('flat_original_path')->value;
     }
 
+    /** Restores frozen validation inputs, preserving the location after each move. */
+    public static function restoreValidationInputs($bundle): void
+    {
+        if (str_starts_with((string) $bundle->get('flat_location')->value, 'freeze://')) {
+            $location = self::moveBundleData($bundle, 'data', 'unfreeze');
+            if (!$location) {
+                throw new FlatBundleException('Could not restore frozen bundle resources to their original directory.');
+            }
+            $bundle->set('flat_location', $location)->save();
+        }
+
+        $file_id = $bundle->get('flat_cmdi_file')->target_id;
+        if ($file_id) {
+            $file = File::load($file_id);
+            if (!$file) {
+                throw new FlatBundleException('The staged CMDI file record is missing.');
+            }
+            if (str_starts_with($file->getFileUri(), 'freeze://')
+                && !self::moveBundleData($bundle, 'metadata', 'unfreeze')) {
+                throw new FlatBundleException('Could not restore frozen bundle metadata to its original directory.');
+            }
+        }
+    }
+
     /**
      * Moves bundle data and meta data to new location. This can be a different collection or the freeze location
      *
@@ -112,7 +136,9 @@ class FlatBundleHelper
             self::validate_source($node, $source_location, $data_type);
             $target_location = self::set_target_location($node, $data_type, $move_direction);
             self::validate_target($node, $data_type, $source_location, $target_location);
-            self::validate_naming($node);
+            if ($move_direction === 'freeze') {
+                self::validate_naming($node);
+            }
             $new_location = self::move_data($node, $data_type, $source_location, $target_location);
         } catch (FlatBundleException $exception) {
             trigger_error($exception->getMessage(), E_USER_WARNING);

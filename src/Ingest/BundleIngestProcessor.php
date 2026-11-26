@@ -299,10 +299,6 @@ final class BundleIngestProcessor {
     $storage->resetCache([$id]);
     $bundle = $storage->load($id);
     if ($bundle instanceof FlatBundleInterface) {
-      // The SIP rollback already reported IngestServiceExceptions.
-      if (!$e instanceof \IngestServiceException) {
-        $this->createReport($bundle, $validate_only, FALSE, [$e->getMessage()]);
-      }
       $failed = $validate_only ? FlatBundle::STATUS_FAILED : FlatBundle::STATUS_ARCHIVE_FAILED;
       if ($bundle->getStatus() !== $failed) {
         $bundle->setStatus($failed)->save();
@@ -313,6 +309,10 @@ final class BundleIngestProcessor {
     $job['failure_reason'] = $e->getMessage();
     $job['completed'] = time();
     $this->state->set($this->jobKey($id), $job);
+    // The SIP rollback already reported IngestServiceExceptions.
+    if ($bundle instanceof FlatBundleInterface && !$e instanceof \IngestServiceException) {
+      $this->createReportSafely($bundle, $validate_only, FALSE, [$e->getMessage()]);
+    }
     $this->logger->notice('Bundle @id was not submitted and failed cleanly; it can be retried: @reason', [
       '@id' => $id,
       '@reason' => $e->getMessage(),
@@ -446,7 +446,13 @@ final class BundleIngestProcessor {
         $bundle_exists = $this->completeSuccess($bundle, (bool) $job['validate_only'], (string) $xml['fid'], (string) $job['sip_id']);
       }
       else {
-        $this->completeFailure($bundle, (bool) $job['validate_only'], \Doorkeeper::userMessagesFromXml($xml, (string) $job['sip_id']), (string) $job['sip_id']);
+        try {
+          $this->completeFailure($bundle, (bool) $job['validate_only'], \Doorkeeper::userMessagesFromXml($xml, (string) $job['sip_id']), (string) $job['sip_id']);
+        }
+        catch (\Throwable $e) {
+          $this->needsReview($bundle_id, $job, 'Failed to finalize the failed SIP: ' . $e->getMessage());
+          return TRUE;
+        }
       }
       $this->state->set($key, array_replace($job, ['phase' => 'complete']));
       return $bundle_exists ?? TRUE;
@@ -846,11 +852,7 @@ final class BundleIngestProcessor {
     $bundle->set('flat_validated_sip_id', NULL);
     $bundle->set('flat_validation_fingerprint', NULL);
     if ($validate_only) {
-      $location = FlatBundleHelper::moveBundleData($bundle, 'data', 'unfreeze');
-      FlatBundleHelper::moveBundleData($bundle, 'metadata', 'unfreeze');
-      if ($location) {
-        $bundle->set('flat_location', $location);
-      }
+      FlatBundleHelper::restoreValidationInputs($bundle);
     }
     $bundle->setStatus($validate_only ? FlatBundle::STATUS_FAILED : FlatBundle::STATUS_ARCHIVE_FAILED)->save();
     $this->createReportSafely($bundle, $validate_only, FALSE, $messages, '', $sip_id);

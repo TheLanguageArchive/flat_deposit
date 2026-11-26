@@ -158,6 +158,7 @@ $config_general = \Drupal::config('flat_deposit.settings')->get('flat_deposit_ge
         $val = curl_exec($ch);
 
         $httpcode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $curl_errno = curl_errno($ch);
         $curl_error = $val === false ? curl_error($ch) : '';
 
         curl_close($ch);
@@ -168,6 +169,10 @@ $config_general = \Drupal::config('flat_deposit.settings')->get('flat_deposit_ge
                 '@status' => $httpcode,
                 '@response' => $curl_error !== '' ? 'transport error: ' . $curl_error : mb_substr((string) $val, 0, 2000),
             ]);
+            $could_not_connect = in_array($curl_errno, [CURLE_COULDNT_RESOLVE_HOST, CURLE_COULDNT_RESOLVE_PROXY, CURLE_COULDNT_CONNECT], TRUE);
+            if (($val === FALSE && !$could_not_connect) || $httpcode === 408 || $httpcode === 409 || $httpcode >= 500) {
+                throw new IngestPendingException('System: The archive service has not confirmed whether it received the submission.');
+            }
             throw new IngestServiceException('System: The archive service could not start processing this submission. Please try again.');
         } else {
             return TRUE;
@@ -268,13 +273,13 @@ $config = \Drupal::config('flat_deposit.settings')->get('flat_deposit_doorkeeper
 
         // check outcome doorkeeper
         $val = $this->doGetRequest($sipId);
-        $xml = simplexml_load_string($val);
+        $xml = @simplexml_load_string((string) $val);
 
-        if (!$xml) {
+        if (!$xml || !in_array((string) $xml['status'], ['succeeded', 'failed'], TRUE)) {
             \Drupal::logger('flat_deposit')->error('DoorKeeper returned invalid status XML for SIP @sip.', [
                 '@sip' => $sipId,
             ]);
-            throw new IngestServiceException('System: The archive service returned an unreadable response. Please try again.');
+            throw new IngestPendingException('System: The archive service has not confirmed the final result.');
         }
 
 

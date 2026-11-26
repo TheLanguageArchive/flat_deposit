@@ -128,7 +128,9 @@ final class PendingIngestTest extends TestCase {
     $record['status_failure_since'] = time() - PendingIngest::STATUS_FAILURE_WINDOW - 1;
     $this->store->set($key, $record);
     self::assertSame('unknown', PendingIngest::reconcileRecord($key, $record));
-    self::assertNull($this->store->get($key));
+    self::assertSame('Collection_x', $this->store->get($key)['sip_id']);
+    self::assertSame('unknown', PendingIngest::reconcileRecord($key, $this->store->get($key)));
+    self::assertCount(1, $this->reports);
     self::assertStringContainsString('could not report the result', $this->reports[0]['body']['value']);
 
     // A request that died before submitting anything only blocks briefly.

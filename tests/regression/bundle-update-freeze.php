@@ -146,7 +146,7 @@ namespace {
 
         // Successful data movement survives a subsequent metadata failure.
         Drupal::$children = [$self];
-        $bundle->fields['flat_cmdi_file'] = (object) ['value' => 1, 'target_id' => 1];
+        $bundle->fields['flat_cmdi_file'] = (object) ['value' => NULL, 'target_id' => 1];
         rejects(fn() => (new TestBundlePipeline($bundle))->prepareSipData(), 'Unable to move bundle metadata to freeze');
         check($bundle->get('flat_location')->value, 'freeze://data/13', 'Metadata failure lost the actual frozen data location');
         check($bundle->saves, 1, 'Successful data freeze must save once');
@@ -156,6 +156,12 @@ namespace {
         check((new TestBundlePipeline($bundle, FALSE))->prepareSipData(), TRUE, 'Archive submission must reuse frozen data');
         check($bundle->saves, 1, 'Archive submission moved or saved data again');
 
+        mkdir($source);
+        rejects(fn() => \Drupal\flat_deposit\Helper\FlatBundleHelper::restoreValidationInputs($bundle),
+            'Could not restore frozen bundle resources to their original directory.');
+        check($bundle->get('flat_location')->value, 'freeze://data/13', 'Restore collision lost frozen location');
+        check(is_file(FreezeWrapper::$root . '/data/13/elan-viewer-timeline.png'), TRUE, 'Restore collision lost payload');
+        rmdir($source);
         rename(FreezeWrapper::$root . '/data/13', $source);
         clearstatcache();
         $success = new StagedBundle();

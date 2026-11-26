@@ -37,7 +37,7 @@ final class BundleActionPermissionTest extends TestCase {
   public function testModuleChecksOnlyDefinedPermissionMachineNames(): void {
     $module = dirname(__DIR__, 4);
     $defined = [];
-    foreach (glob($module . '/{,*/}*.permissions.yml', GLOB_BRACE) as $file) {
+    foreach (array_merge(glob($module . '/*.permissions.yml'), glob($module . '/*/*.permissions.yml')) as $file) {
       $defined += Yaml::decode(file_get_contents($file));
     }
     $titles = array_map(fn ($definition) => $definition['title'], $defined);
@@ -61,7 +61,7 @@ final class BundleActionPermissionTest extends TestCase {
   public function testModuleChecksOnlyPermissionsThatExist(): void {
     $module = dirname(__DIR__, 4);
     $defined = [];
-    foreach (glob($module . '/{,*/}*.permissions.yml', GLOB_BRACE) as $file) {
+    foreach (array_merge(glob($module . '/*.permissions.yml'), glob($module . '/*/*.permissions.yml')) as $file) {
       $defined += Yaml::decode(file_get_contents($file));
     }
     // Permissions this module checks that other modules define.

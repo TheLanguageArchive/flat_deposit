@@ -32,6 +32,7 @@ final class BundleJobRecoveryTest extends TestCase {
   private array $bundles = [];
   private array $responses = [];
   private array $reports = [];
+  private bool $failReport = FALSE;
   private string $tmp;
 
   protected function setUp(): void {
@@ -79,6 +80,17 @@ final class BundleJobRecoveryTest extends TestCase {
     self::assertSame(FlatBundle::STATUS_FAILED, $this->bundles[13]->getStatus());
     self::assertCount(1, $this->reports);
     self::assertStringContainsString('no longer exists', $this->reports[0]['body']['value']);
+  }
+
+  public function testReportFailureDoesNotLockUnsubmittedJob(): void {
+    $this->failReport = TRUE;
+    $this->addBundle(13, FlatBundle::STATUS_VALIDATING);
+    $key = 'flat_deposit.doorkeeper_job.13';
+    $this->store->set($key, ['bundle_id' => 13, 'validate_only' => TRUE, 'requester_uid' => 99,
+      'job_id' => 'j', 'sip_id' => '', 'phase' => 'queued']);
+    $this->processor()->processQueued(['bundle_id' => 13, 'job_id' => 'j']);
+    self::assertSame('complete', $this->store->get($key)['phase']);
+    self::assertSame(FlatBundle::STATUS_FAILED, $this->bundles[13]->getStatus());
   }
 
   public function testOnlyCleanlyRolledBackFailuresAvoidOperatorReview(): void {
@@ -160,6 +172,33 @@ final class BundleJobRecoveryTest extends TestCase {
     self::assertSame(FlatBundle::STATUS_ARCHIVE_FAILED, $this->bundles[13]->getStatus());
     self::assertStringContainsString('Metadata: Invalid role', $this->reports[0]['body']['value']);
     self::assertSame('queued', $this->store->get('flat_deposit.doorkeeper_job.15')['phase'], 'queue work is left to the worker');
+  }
+
+  public function testFailedValidationAndDeletePreserveFrozenDataOnRestoreCollision(): void {
+    FlatRecoveryTestWrapper::$root = $this->tmp;
+    stream_wrapper_register('freeze', FlatRecoveryTestWrapper::class);
+    try {
+      $this->addBundle(13, FlatBundle::STATUS_VALIDATING, 'freeze://data');
+      $bundle = $this->bundles[13];
+      $bundle->method('getEntityTypeId')->willReturn('flat_bundle');
+      $bundle->set('flat_original_path', $this->tmp . '/data');
+      $key = 'flat_deposit.doorkeeper_job.13';
+      $this->store->set($key, ['bundle_id' => 13, 'validate_only' => TRUE,
+        'sip_id' => 'Bundle_failed', 'phase' => 'submitted']);
+      $this->responses['Bundle_failed'] = ['code' => 200, 'body' => '<result status="failed"/>'];
+      // The file helper reports the occupied target as an E_USER_WARNING.
+      @$this->processor()->refreshStatus($bundle);
+      self::assertSame('needs_review', $this->store->get($key)['phase']);
+      self::assertStringContainsString('restore frozen bundle resources', $this->store->get($key)['recovery_reason']);
+      self::assertSame('freeze://data', $bundle->getLocation());
+      // Even after an operator clears the job, deletion must check the move.
+      $this->expectException(\RuntimeException::class);
+      $this->expectExceptionMessage('frozen resources could not be restored');
+      @FlatBundle::preDelete($this->createMock(EntityStorageInterface::class), [$bundle]);
+    }
+    finally {
+      stream_wrapper_unregister('freeze');
+    }
   }
 
   public function testClearReviewChecksBeforeLettingTheDepositorRetry(): void {
@@ -258,6 +297,9 @@ final class BundleJobRecoveryTest extends TestCase {
     $files->method('load')->willReturn($file);
     $reports = $this->createMock(EntityStorageInterface::class);
     $reports->method('create')->willReturnCallback(function (array $values) {
+      if ($this->failReport) {
+        throw new \RuntimeException('Report storage unavailable.');
+      }
       $this->reports[] = $values;
       return $this->createMock(EntityInterface::class);
     });

@@ -246,8 +246,9 @@ class FlatBundle extends ContentEntityBase implements FlatBundleInterface {
       }
 
       // Unfreeze data so externally sourced data returns to its origin.
-      if ($entity->getLocation()) {
-        FlatBundleHelper::moveBundleData($entity, 'data', 'unfreeze');
+      if (str_starts_with((string) $entity->getLocation(), 'freeze://')
+        && !FlatBundleHelper::moveBundleData($entity, 'data', 'unfreeze')) {
+        throw new \RuntimeException(sprintf('Bundle %s cannot be deleted because its frozen resources could not be restored.', $entity->id()));
       }
 
       // Remove the metadata directory of this bundle. It belongs to the owner
