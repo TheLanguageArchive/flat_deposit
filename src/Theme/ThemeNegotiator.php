@@ -2,19 +2,27 @@
 
 namespace Drupal\flat_deposit\Theme;
 
+use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Routing\RouteMatchInterface;
 use Drupal\Core\Theme\ThemeNegotiatorInterface;
 
 /**
- * MyModule theme negotiator for node editing.
+ * Shows the site's own theme on the node edit and bundle forms.
+ *
+ * These forms would otherwise get the administration theme. The theme is the
+ * site's default one, read from the configuration with its overrides applied,
+ * so each site of a multisite installation gets its own: a secondary site sets
+ * $config['system.theme']['default'] in its settings.php.
  */
 class ThemeNegotiator implements ThemeNegotiatorInterface {
 
   /**
    * Constructs a new ThemeNegotiator object.
    *
+   * @param \Drupal\Core\Config\ConfigFactoryInterface $configFactory
+   *   The config factory.
    */
-  public function __construct() {
+  public function __construct(protected ConfigFactoryInterface $configFactory) {
   }
 
   /**
@@ -35,6 +43,7 @@ class ThemeNegotiator implements ThemeNegotiatorInterface {
    * {@inheritdoc}
    */
   public function determineActiveTheme(RouteMatchInterface $route_match) {
-    return 'tla_bootstrap_sass';
+    return $this->configFactory->get('system.theme')->get('default');
   }
+
 }

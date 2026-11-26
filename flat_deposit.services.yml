@@ -27,6 +27,7 @@ services:
 
   theme.negotiator.flat_deposit:
     class: Drupal\flat_deposit\Theme\ThemeNegotiator
+    arguments: ['@config.factory']
     tags:
       - { name: theme_negotiator, priority: 1000 }
 
