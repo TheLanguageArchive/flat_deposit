@@ -244,7 +244,7 @@ class DashboardController extends ControllerBase {
 
     $statuses = [];
     foreach ($storage->loadMultiple($ids) as $bundle) {
-      if (!$bundle instanceof FlatBundleInterface) {
+      if (!$bundle instanceof FlatBundleInterface || !$bundle->access('view', $this->currentUser())) {
         continue;
       }
       if (in_array($bundle->getStatus(), [
@@ -295,7 +295,7 @@ class DashboardController extends ControllerBase {
       ->accessCheck(TRUE)
       ->execute();
     foreach ($storage->loadMultiple($ids) as $bundle) {
-      if ($bundle instanceof FlatBundleInterface) {
+      if ($bundle instanceof FlatBundleInterface && $bundle->access('view', $this->currentUser())) {
         $this->bundleIngestProcessor->refreshStatus($bundle);
       }
     }

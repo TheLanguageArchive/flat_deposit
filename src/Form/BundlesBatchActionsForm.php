@@ -66,7 +66,7 @@ final class BundlesBatchActionsForm extends FormBase {
 
     $options = [];
     foreach ($storage->loadMultiple($ids) as $bundle) {
-      if (!$bundle instanceof FlatBundleInterface) {
+      if (!$bundle instanceof FlatBundleInterface || !$bundle->access('view', $this->currentUser())) {
         continue;
       }
       $metadata_available = $this->metadataAvailable($bundle);
@@ -295,7 +295,8 @@ final class BundlesBatchActionsForm extends FormBase {
       ->condition('uid', $this->currentUser()->id())
       ->accessCheck(TRUE)
       ->execute();
-    return array_filter($storage->loadMultiple($allowed_ids), static fn ($bundle) => $bundle instanceof FlatBundleInterface);
+    return array_filter($storage->loadMultiple($allowed_ids),
+      fn ($bundle) => $bundle instanceof FlatBundleInterface && $bundle->access('view', $this->currentUser()));
   }
 
   /**
