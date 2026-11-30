@@ -76,8 +76,7 @@ class DeleteAllNotificationsForm extends ConfirmFormBase {
    * {@inheritdoc}
    */
   public function getCancelUrl() {
-    $uid = $this->user ? $this->user->id() : $this->currentUser()->id();
-    return Url::fromUri('internal:/dashboard/' . $uid . '/notifications');
+    return Url::fromRoute('flat_deposit.dashboard', [], ['query' => ['dashboard_tab' => 'reports']]);
   }
 
   /**

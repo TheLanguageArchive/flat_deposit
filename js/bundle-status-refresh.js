@@ -6,13 +6,13 @@
   Drupal.AjaxCommands.prototype.flatDepositOpenDashboard = function (ajax, response) {
     var wrapper = document.querySelector('.collection-browser-wrapper');
     var parentId = response.parentId;
-    var dashboardUrl = response.dashboardUrl || '/dashboard';
+    var dashboardUrl = response.dashboardUrl || Drupal.url('dashboard');
     var depositQueued = response.depositQueued || '';
     var depositNotice = response.depositNotice || '';
     var depositNoticeLabel = response.depositNoticeLabel || '';
 
     if (wrapper && Drupal.flatBrowser && typeof Drupal.flatBrowser.ajaxLoad === 'function') {
-      var ajaxUrl = '/node-browser/ajax/' + encodeURIComponent(parentId) + '?cb_view=dashboard&ajax_collection_browser=1';
+      var ajaxUrl = Drupal.url('node-browser/ajax/' + encodeURIComponent(parentId)) + '?cb_view=dashboard&ajax_collection_browser=1';
       if (depositQueued) {
         ajaxUrl += '&deposit_queued=' + encodeURIComponent(depositQueued);
       }
@@ -116,7 +116,7 @@
         var slot = wrapper.querySelector('.collection-browser-messages');
         var message = slot ? slot.innerHTML : '';
         Drupal.flatBrowser.ajaxLoad(
-          '/node-browser/ajax/' + encodeURIComponent(nodeId) + '?ajax_collection_browser=1&t=' + Date.now(),
+          Drupal.url('node-browser/ajax/' + encodeURIComponent(nodeId)) + '?ajax_collection_browser=1&t=' + Date.now(),
           'browse', nodeId, false, null, wrapper, 'collection',
           function () {
             var newSlot = wrapper.querySelector('.collection-browser-messages');
@@ -129,7 +129,7 @@
         return;
       }
       Drupal.flatBrowser.ajaxLoad(
-        '/node-browser/ajax/' + encodeURIComponent(parentId) + '?ajax_collection_browser=1&t=' + Date.now(),
+        Drupal.url('node-browser/ajax/' + encodeURIComponent(parentId)) + '?ajax_collection_browser=1&t=' + Date.now(),
         'browse', parentId, false, null, wrapper
       );
     }
@@ -156,7 +156,7 @@
 
     function indexedLabelIsReady() {
       var childrenNodeId = parentId || 'root';
-      var url = '/node-browser/children/' + encodeURIComponent(childrenNodeId) + '?nocache=1&t=' + Date.now();
+      var url = Drupal.url('node-browser/children/' + encodeURIComponent(childrenNodeId)) + '?nocache=1&t=' + Date.now();
       return fetch(url, {headers: {'X-Requested-With': 'XMLHttpRequest'}})
         .then(function (response) {
           if (!response.ok) {

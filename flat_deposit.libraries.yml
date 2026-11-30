@@ -73,7 +73,7 @@ dashboard_live_status:
     - core/once
 
 bundle_status_refresh:
-  version: 1.0.17
+  version: 1.0.18
   js:
     js/bundle-status-refresh.js: {}
   dependencies:
